@@ -18,7 +18,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=20";
+} from "./firebase-config.js?v=21";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -325,7 +325,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=20")
+    adminInitPromise = import("./admin.js?v=21")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -858,12 +858,9 @@ function handleCheckoutCart() {
     return `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer" class="btn btn-success" style="width:100%;">دفع ${esc(i.title)} — ${fmtPrice(i.price * i.qty)}</a>`;
   }).join("");
 
-  const tgText = `طلب من ${state.settings.storeName} (${state.currentUser.email})${giftTo ? ` • هدية إلى: ${giftTo}` : ""}:
-` +
-    state.cart.map((i) => `- ${i.title} × ${i.qty} = ${fmtPrice(i.price * i.qty)}`).join("
-") +
-    `
-الإجمالي: ${fmtPrice(total)}`;
+  const tgText = `طلب من ${state.settings.storeName} (${state.currentUser.email})${giftTo ? ` • هدية إلى: ${giftTo}` : ""}:\n` +
+    state.cart.map((i) => `- ${i.title} × ${i.qty} = ${fmtPrice(i.price * i.qty)}`).join("\n") +
+    `\nالإجمالي: ${fmtPrice(total)}`;
 
   box.innerHTML = `
     <div style="font-size:0.78rem;color:var(--ink-muted);line-height:1.5;">أتمم الدفع عبر الرابط التالي، ثم اضغط «تأكيد الدفع وإرسال الإيصال»:</div>
@@ -1273,9 +1270,7 @@ function bindGlobalEvents() {
     const t = $("reqTitle")?.value.trim() || "";
     const d = $("reqDetails")?.value.trim() || "";
     if (!t) return showToast("اكتب اسم المنتج المطلوب", "error");
-    const msg = `طلب منتج خاص من ${state.settings.storeName}:
-المطلوب: ${t}
-التفاصيل: ${d || "—"}`;
+    const msg = `طلب منتج خاص من ${state.settings.storeName}:\nالمطلوب: ${t}\nالتفاصيل: ${d || "—"}`;
     window.open(tgLink(msg), "_blank", "noopener,noreferrer");
     $("customReqForm")?.reset();
     closeModal("customReqModal");

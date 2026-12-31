@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=20";
+} from "./firebase-config.js?v=21";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -27,7 +27,7 @@ import {
   saveJson,
   onAdminUpdate,
   isAdminUser
-} from "./store.js?v=20";
+} from "./store.js?v=21";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -1338,10 +1338,7 @@ function renderOrdersSection(mount) {
       const del = o.deliveryLink?.startsWith("KEY:")
         ? `كود التفعيل الخاص بك: ${o.deliveryLink.slice(4)}`
         : (o.deliveryLink ? `رابط استلام المنتج: ${o.deliveryLink}` : "يمكنك الآن تحميله من صفحة «طلباتي» داخل المتجر.");
-      const text = `أهلاً بك من ${state.settings.storeName}!
-تم اعتماد طلبك: ${o.productName}
-رقم الإيصال: ${o.receipt || "—"}
-${del}`;
+      const text = `أهلاً بك من ${state.settings.storeName}!\nتم اعتماد طلبك: ${o.productName}\nرقم الإيصال: ${o.receipt || "—"}\n${del}`;
       window.open(tgLink(text), "_blank", "noopener,noreferrer");
     });
   });
