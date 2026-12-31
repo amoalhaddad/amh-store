@@ -642,11 +642,6 @@
         </div>
       </div>
       <div class="nav-actions">
-        <select id="currencySelect" class="select-box" style="padding:7px 10px;font-size:0.8rem;" title="العملة">
-          <option value="SAR">ر.س SAR</option>
-          <option value="AED">د.إ AED</option>
-          <option value="KWD">د.ك KWD</option>
-        </select>
         <div class="accent-dots" title="لون المتجر">
           <button class="dot-btn dot-gold" data-set-accent="gold"></button>
           <button class="dot-btn dot-emerald" data-set-accent="emerald"></button>
@@ -1343,7 +1338,10 @@
         if (!isAdmin) switchView("store");
       } else {
         authBtn.textContent = "تسجيل دخول";
-        authBtn.onclick = () => document.getElementById("authModal").classList.remove("hidden");
+        authBtn.onclick = () => {
+          authError.classList.add("hidden");
+          document.getElementById("authModal").classList.remove("hidden");
+        };
         adminBtn.classList.add("hidden");
         verifyBanner.classList.add("hidden");
         switchView("store");
@@ -1388,6 +1386,14 @@
       const email = document.getElementById("authEmail").value.trim();
       const pass = document.getElementById("authPassword").value;
       authError.classList.add("hidden");
+      if (!email || !pass) {
+        authError.textContent = "أدخل البريد الإلكتروني وكلمة المرور أولاً.";
+        authError.classList.remove("hidden");
+        return;
+      }
+      authSubmitBtn.disabled = true;
+      const prevText = authSubmitBtn.textContent;
+      authSubmitBtn.textContent = "جاري التحقق...";
       try {
         if (authMode === "login") {
           await signInWithEmailAndPassword(auth, email, pass);
@@ -1396,14 +1402,18 @@
           try {
             await sendEmailVerification(cred.user);
             showToast("تم إنشاء الحساب! أرسلنا رابط تفعيل لبريدك الإلكتروني.");
-          } catch {}
+          } catch (vErr) {
+            console.warn("Verification email error:", vErr);
+          }
         }
         document.getElementById("authModal").classList.add("hidden");
       } catch (err) {
         console.error("Auth error:", err);
         const code = err?.code || "";
         if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
-          authError.textContent = "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+          authError.textContent = "البريد الإلكتروني أو كلمة المرور غير صحيحة (أو الحساب غير منشأ بعد).";
+        } else if (code === "auth/invalid-email") {
+          authError.textContent = "صيغة البريد الإلكتروني غير صحيحة.";
         } else if (code === "auth/email-already-in-use") {
           authError.textContent = "هذا البريد مسجل مسبقاً — اضغط تبويب (تسجيل دخول).";
         } else if (code === "auth/weak-password") {
@@ -1411,11 +1421,16 @@
         } else if (code === "auth/operation-not-allowed") {
           authError.textContent = "تسجيل الدخول بالإيميل غير مفعّل في Firebase Authentication.";
         } else if (code === "auth/unauthorized-domain") {
-          authError.textContent = "رابط موقعك غير مضاف في Authorized domains داخل Firebase Authentication.";
+          authError.textContent = "دومين موقعك غير مضاف في Authorized domains داخل Firebase Authentication.";
+        } else if (code === "auth/network-request-failed") {
+          authError.textContent = "مشكلة في الاتصال بالشبكة أو مانع إعلانات/DNS يحجب Firebase.";
         } else {
-          authError.textContent = `تعذر تسجيل الدخول: ${code || err?.message || "خطأ غير معروف"}`;
+          authError.textContent = `تعذر الدخول [${code || "error"}]: ${err?.message || ""}`;
         }
         authError.classList.remove("hidden");
+      } finally {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = prevText;
       }
     };
 
@@ -1805,21 +1820,9 @@
     }
 
     // V6: Currency, Accent Themes, Recently Viewed, Upsell, Custom Request, Maintenance, CSV Export
-    const RATES = { SAR: { rate: 1, label: "ريال" }, AED: { rate: 0.98, label: "درهم" }, KWD: { rate: 0.082, label: "د.ك" } };
-    let activeCurrency = localStorage.getItem("amh_currency") || "SAR";
-    const curSel = document.getElementById("currencySelect");
-    curSel.value = activeCurrency;
     function fmtPrice(sar) {
-      const r = RATES[activeCurrency] || RATES.SAR;
-      const val = activeCurrency === "KWD" ? (sar * r.rate).toFixed(2) : Math.round(sar * r.rate);
-      return `${val} ${r.label}`;
+      return `${Math.round(Number(sar) || 0)} ريال`;
     }
-    curSel.onchange = (e) => {
-      activeCurrency = e.target.value;
-      localStorage.setItem("amh_currency", activeCurrency);
-      renderStore();
-      renderCart();
-    };
 
     const savedAccent = localStorage.getItem("amh_accent") || "gold";
     document.documentElement.setAttribute("data-accent", savedAccent);
