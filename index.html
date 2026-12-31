@@ -522,23 +522,13 @@
       animation: cartPop 0.45s ease;
     }
 
-    @keyframes marqueeScroll {
-      0% { transform: translateX(0); }
-      100% { transform: translateX(50%); }
-    }
     .topbar {
-      overflow: hidden;
-      white-space: nowrap;
-      padding: 8px 0;
-    }
-    .marquee-track {
-      display: inline-flex;
-      gap: 38px;
-      animation: marqueeScroll 26s linear infinite;
-      padding-left: 38px;
-    }
-    .topbar:hover .marquee-track {
-      animation-play-state: paused;
+      text-align: center;
+      padding: 7px 14px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      line-height: 1.4;
+      white-space: normal;
     }
 
     .card {
@@ -570,21 +560,70 @@
       100% { opacity: 0; transform: translate(var(--tx), var(--ty)) rotate(540deg) scale(0.6); }
     }
 
+
+    /* V11: Clean Mobile Responsive Fix */
+    @media (max-width: 640px) {
+      .container { padding: 0 12px; }
+      .nav {
+        height: auto;
+        padding: 10px 0;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .brand-logo { width: 34px; height: 34px; font-size: 0.88rem; border-radius: 10px; }
+      .brand-text strong { font-size: 0.98rem; }
+      .brand-text small { font-size: 0.68rem; }
+      .nav-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .nav-actions .btn, .nav-actions .select-box {
+        padding: 6px 10px;
+        font-size: 0.78rem;
+        border-radius: 10px;
+      }
+      .accent-dots { display: none; }
+      .hero {
+        margin: 14px 0 16px;
+        padding: 20px 14px;
+        border-radius: 18px;
+      }
+      .hero h1 { font-size: 1.5rem; }
+      .hero p { font-size: 0.9rem; margin-bottom: 14px; }
+      .hero-cta .btn { flex: 1; justify-content: center; padding: 10px; font-size: 0.84rem; }
+      .pay-chip { font-size: 0.75rem; padding: 5px 9px; }
+      .hero-stats { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .stat-card { padding: 12px; border-radius: 14px; }
+      .stat-card strong { font-size: 1.15rem; }
+      .stat-card span { font-size: 0.74rem; }
+      .trust-grid { grid-template-columns: 1fr; gap: 10px; margin-bottom: 18px; }
+      .trust-card { padding: 12px 14px; }
+      .offer-bar { padding: 12px 14px; flex-direction: column; text-align: center; }
+      .controls { flex-direction: column; align-items: stretch; gap: 10px; margin: 14px 0; }
+      .toolbar-extra { width: 100%; gap: 6px; }
+      .toolbar-extra .btn, .toolbar-extra .select-box { flex: 1 1 auto; justify-content: center; font-size: 0.8rem; padding: 8px 10px; }
+      #searchInput { max-width: 100% !important; width: 100%; }
+      .price-filter-bar { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; }
+      .spotlight-card { padding: 16px; }
+      .grid { grid-template-columns: 1fr; gap: 14px; }
+      .card-body { padding: 14px; }
+      .card h3 { font-size: 1.08rem; }
+      .price { font-size: 1.3rem; }
+      .form-row { grid-template-columns: 1fr; }
+      .floating-tg { bottom: 14px; left: 64px; padding: 8px 12px; font-size: 0.78rem; }
+      .back-top { bottom: 14px; left: 14px; width: 38px; height: 38px; }
+    }
+
     @media (max-width: 880px) {
       .hero-grid, .admin-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div class="marquee-track" id="marqueeTrack">
-      <span>✨ عروض إطلاق حصرية على المنتجات الرقمية — <span>دفع فوري عبر Apple Pay و مدى</span></span>
-      <span>🛡️ موثّق بوثيقة العمل الحر</span>
-      <span>⚡ تسليم مباشر ومتابعة فورية</span>
-      <span>✨ عروض إطلاق حصرية على المنتجات الرقمية — <span>دفع فوري عبر Apple Pay و مدى</span></span>
-      <span>🛡️ موثّق بوثيقة العمل الحر</span>
-      <span>⚡ تسليم مباشر ومتابعة فورية</span>
-    </div>
+  <div class="topbar" id="topbarText">
+    ✨ عروض إطلاق حصرية على المنتجات الرقمية — <span>دفع فوري عبر Apple Pay و مدى</span>
   </div>
 
   <div id="verifyBanner" class="verify-banner hidden">
@@ -1360,8 +1399,22 @@
           } catch {}
         }
         document.getElementById("authModal").classList.add("hidden");
-      } catch {
-        authError.textContent = "تأكد من البريد الإلكتروني وكلمة المرور (6 أحرف فأكثر).";
+      } catch (err) {
+        console.error("Auth error:", err);
+        const code = err?.code || "";
+        if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+          authError.textContent = "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+        } else if (code === "auth/email-already-in-use") {
+          authError.textContent = "هذا البريد مسجل مسبقاً — اضغط تبويب (تسجيل دخول).";
+        } else if (code === "auth/weak-password") {
+          authError.textContent = "كلمة المرور ضعيفة، يجب أن تكون 6 أحرف فأكثر.";
+        } else if (code === "auth/operation-not-allowed") {
+          authError.textContent = "تسجيل الدخول بالإيميل غير مفعّل في Firebase Authentication.";
+        } else if (code === "auth/unauthorized-domain") {
+          authError.textContent = "رابط موقعك غير مضاف في Authorized domains داخل Firebase Authentication.";
+        } else {
+          authError.textContent = `تعذر تسجيل الدخول: ${code || err?.message || "خطأ غير معروف"}`;
+        }
         authError.classList.remove("hidden");
       }
     };
@@ -1386,14 +1439,8 @@
     onSnapshot(doc(db, "settings", "store"), (snap) => {
       if (snap.exists()) {
         storeSettings = { ...storeSettings, ...snap.data() };
-        document.getElementById("marqueeTrack").innerHTML = `
-          <span>✨ ${storeSettings.bannerText} — <span>دفع فوري عبر Apple Pay و مدى</span></span>
-          <span>🛡️ موثّق بوثيقة العمل الحر</span>
-          <span>⚡ تسليم مباشر ومتابعة فورية</span>
-          <span>✨ ${storeSettings.bannerText} — <span>دفع فوري عبر Apple Pay و مدى</span></span>
-          <span>🛡️ موثّق بوثيقة العمل الحر</span>
-          <span>⚡ تسليم مباشر ومتابعة فورية</span>
-        `;
+        const tb = document.getElementById("topbarText");
+        if (tb) tb.innerHTML = `✨ ${storeSettings.bannerText} — <span>دفع فوري عبر Apple Pay و مدى</span>`;
         document.getElementById("bannerTextInput").value = storeSettings.bannerText;
         document.getElementById("promoCodeInput").value = storeSettings.promoCode;
         document.getElementById("promoDiscountInput").value = storeSettings.promoDiscount;
