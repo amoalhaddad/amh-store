@@ -1,4 +1,4 @@
-import { db, collection, addDoc, updateDoc, deleteDoc, doc, setDoc, onSnapshot, query, orderBy } from "./firebase-config.js";
+import { db, collection, addDoc, updateDoc, deleteDoc, doc, setDoc } from "./firebase-config.js";
 import { state, showToast } from "./store.js";
 
 let uploadedImageData = "";
@@ -416,6 +416,7 @@ export function initAdminListeners() {
 }
 
 
+import { onSnapshot } from "./firebase-config.js";
 
 let abandonedCarts = [];
 let auditLogs = [];
