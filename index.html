@@ -1,654 +1,555 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>متجر AMH | بوابة المنتجات الرقمية</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="description" content="متجر AMH — ملخصات تفاعلية، اختبارات ذكية، وألعاب رقمية جاهزة للتشغيل الفوري." />
+  <title>متجر AMH | المنتجات الرقمية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("amh_theme") || "light";
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body>
-  <div class="topbar" id="topbarText">
-    ✨ عروض إطلاق حصرية على المنتجات الرقمية — <span>دفع فوري عبر Apple Pay و مدى</span>
+
+  <!-- ===================== واجهة المتجر للعملاء ===================== -->
+  <div id="storeView">
+    <div id="announcementBar" class="announcement hidden"></div>
+
+    <div id="verifyBanner" class="verify-bar hidden">
+      <span>يرجى تفعيل بريدك الإلكتروني عبر الرابط المرسل إليك لإتمام الطلبات وإرسال الإيصالات.</span>
+      <button type="button" id="resendVerifyBtn" class="btn btn-sm">إعادة إرسال</button>
+      <button type="button" id="checkVerifyBtn" class="btn btn-sm btn-primary">تحديث الحالة</button>
+    </div>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <button type="button" class="brand" id="brandBtn" aria-label="العودة للرئيسية">
+          <span class="brand-mark">AMH</span>
+          <span class="brand-name">
+            <strong id="headerStoreName">متجر AMH</strong>
+            <small id="headerStoreSub">منتجات رقمية فورية</small>
+          </span>
+        </button>
+
+        <nav class="header-nav" aria-label="التنقل الرئيسي">
+          <a href="#catalogSection">المنتجات</a>
+          <a href="#reviewsSection">آراء العملاء</a>
+          <a href="#faqSection">الأسئلة الشائعة</a>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="themeToggle" class="btn btn-icon btn-ghost" title="تبديل المظهر" aria-label="تبديل المظهر">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+
+          <button type="button" id="myOrdersBtn" class="btn btn-ghost">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span class="btn-label-hide-sm">طلباتي</span>
+          </button>
+
+          <button type="button" id="cartBtn" class="btn">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+            <span class="btn-label-hide-sm">السلة</span>
+            <span id="cartCount" class="cart-count">0</span>
+          </button>
+
+          <button type="button" id="authBtn" class="btn btn-primary">دخول</button>
+
+          <button type="button" id="adminBtn" class="btn btn-sm hidden" style="border-color:var(--accent);color:var(--accent);" title="إدارة المتجر">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>الإدارة</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Hero بسيط ومشرق -->
+      <section class="hero">
+        <div class="hero-eyebrow">
+          <span class="status-dot" style="color:var(--success);"></span>
+          <span id="heroEyebrow">موثّق بوثيقة العمل الحر • تسليم رقمي فوري</span>
+        </div>
+        <h1 id="heroHeadline">ملخصات وألعاب رقمية جاهزة، <span id="heroHighlight">بضغطة زر</span></h1>
+        <p class="hero-sub" id="heroSubtitle">منتجات رقمية مصممة بعناية لتعمل مباشرة على الجوال والآيباد — بدون تعقيد أو خطوات زائدة.</p>
+        <div class="hero-actions">
+          <a href="#catalogSection" class="btn btn-primary btn-lg">تصفح المنتجات</a>
+          <a id="heroTelegramLink" href="https://t.me/A_mh2" target="_blank" rel="noopener" class="btn btn-lg">تواصل معنا</a>
+        </div>
+        <div class="pay-methods" aria-label="وسائل الدفع">
+          <span class="pay-pill">Apple Pay</span>
+          <span class="pay-pill">مدى mada</span>
+          <span class="pay-pill">Visa</span>
+          <span class="pay-pill">Mastercard</span>
+        </div>
+      </section>
+
+      <!-- شريط الثقة المختصر -->
+      <section class="trust-strip" aria-label="مزايا المتجر">
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <div>
+            <strong>دفع آمن ومعتمد</strong>
+            <span>عبر بوابة Paylink بإيصال رسمي</span>
+          </div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <div>
+            <strong>وصول رقمي سريع</strong>
+            <span>روابطك محفوظة في مكتبة طلباتك</span>
+          </div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div>
+            <strong>دعم مباشر وسريع</strong>
+            <span id="trustSupportHandle">عبر تيليجرام @A_mh2</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- كتالوج المنتجات -->
+      <section id="catalogSection" class="section-block">
+        <div class="catalog-header">
+          <div class="catalog-title">
+            <h2>المنتجات المتاحة</h2>
+            <p id="catalogCountText">استعرض أحدث الإضافات والباقات</p>
+          </div>
+        </div>
+
+        <div class="catalog-toolbar">
+          <div id="categoryButtons" class="cat-pills" role="tablist" aria-label="التصنيفات"></div>
+          <div class="toolbar-search-group">
+            <div class="search-wrap">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="search" id="searchInput" class="input" placeholder="ابحث عن منتج..." />
+            </div>
+            <select id="sortSelect" class="select" aria-label="ترتيب المنتجات">
+              <option value="featured">الأحدث والمثبت</option>
+              <option value="price-asc">الأقل سعراً</option>
+              <option value="price-desc">الأعلى سعراً</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="productsGrid" class="products-grid">
+          <div class="skeleton-card"><div class="sk-box" style="aspect-ratio:16/10;"></div><div style="padding:18px;"><div class="sk-box" style="height:14px;width:30%;border-radius:6px;margin-bottom:10px;"></div><div class="sk-box" style="height:18px;width:75%;border-radius:6px;margin-bottom:8px;"></div><div class="sk-box" style="height:13px;width:95%;border-radius:6px;"></div></div></div>
+          <div class="skeleton-card"><div class="sk-box" style="aspect-ratio:16/10;"></div><div style="padding:18px;"><div class="sk-box" style="height:14px;width:30%;border-radius:6px;margin-bottom:10px;"></div><div class="sk-box" style="height:18px;width:70%;border-radius:6px;margin-bottom:8px;"></div><div class="sk-box" style="height:13px;width:90%;border-radius:6px;"></div></div></div>
+          <div class="skeleton-card"><div class="sk-box" style="aspect-ratio:16/10;"></div><div style="padding:18px;"><div class="sk-box" style="height:14px;width:30%;border-radius:6px;margin-bottom:10px;"></div><div class="sk-box" style="height:18px;width:65%;border-radius:6px;margin-bottom:8px;"></div><div class="sk-box" style="height:13px;width:85%;border-radius:6px;"></div></div></div>
+        </div>
+      </section>
+
+      <!-- آراء العملاء -->
+      <section id="reviewsSection" class="section-block">
+        <div class="section-head">
+          <div>
+            <h2>آراء العملاء</h2>
+            <p id="reviewsSummaryText">تقييمات حقيقية بعد الشراء</p>
+          </div>
+          <button type="button" id="openReviewModalBtn" class="btn">أضف تقييمك</button>
+        </div>
+        <div id="reviewsGrid" class="reviews-grid"></div>
+      </section>
+
+      <!-- الأسئلة الشائعة -->
+      <section id="faqSection" class="section-block">
+        <div class="section-head">
+          <div>
+            <h2>الأسئلة الشائعة</h2>
+            <p>كل ما تحتاج معرفته قبل الطلب</p>
+          </div>
+        </div>
+        <div id="faqList" class="faq-list"></div>
+      </section>
+
+      <!-- طلب مخصص -->
+      <section class="section-block">
+        <div class="custom-cta">
+          <div>
+            <h3>تحتاج منتجاً أو ملخصاً غير موجود في المتجر؟</h3>
+            <p>أرسل تفاصيل طلبك وسنتواصل معك مباشرة لتجهيزه لك.</p>
+          </div>
+          <button type="button" id="openCustomReqBtn" class="btn btn-primary">طلب منتج خاص</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p><strong id="footerStoreName">متجر AMH</strong> — جميع الحقوق محفوظة • موثّق بوثيقة العمل الحر</p>
+        <div class="footer-links">
+          <a href="#catalogSection">المنتجات</a>
+          <a href="#faqSection">الأسئلة الشائعة</a>
+          <a id="footerTelegramLink" href="https://t.me/A_mh2" target="_blank" rel="noopener">تيليجرام @A_mh2</a>
+        </div>
+      </div>
+    </footer>
   </div>
 
-  <div id="verifyBanner" class="verify-banner hidden">
-    <span>⚠️ بريدك الإلكتروني غير مفعّل بعد — اضغط على رابط التفعيل المرسل لبريدك لإتمام الطلبات وإرسال الإيصالات.</span>
-    <button id="resendVerifyBtn" class="btn" style="padding:5px 12px;font-size:0.8rem;">إعادة إرسال الرابط</button>
-    <button id="checkVerifyBtn" class="btn btn-gold" style="padding:5px 12px;font-size:0.8rem;">تحققت — تحديث الحالة</button>
+  <!-- ===================== لوحة المطور والمتجر (Admin Console) ===================== -->
+  <div id="adminView" class="admin-shell hidden">
+    <aside class="admin-sidebar" aria-label="قائمة الإدارة">
+      <div class="admin-side-brand">
+        <span class="brand-mark">AMH</span>
+        <div>
+          <strong>إدارة المتجر</strong>
+          <small>لوحة المطور</small>
+        </div>
+      </div>
+
+      <nav class="admin-nav">
+        <div class="admin-nav-label">عام</div>
+        <button type="button" class="admin-nav-btn active" data-adm-nav="overview">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            نظرة عامة
+          </span>
+        </button>
+
+        <div class="admin-nav-label">المتجر</div>
+        <button type="button" class="admin-nav-btn" data-adm-nav="products">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            المنتجات
+          </span>
+          <span class="nav-counter" id="admNavProducts">0</span>
+        </button>
+
+        <button type="button" class="admin-nav-btn" data-adm-nav="orders">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            الطلبات
+          </span>
+          <span class="nav-counter" id="admNavPending">0</span>
+        </button>
+
+        <button type="button" class="admin-nav-btn" data-adm-nav="carts">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+            السلات المتروكة
+          </span>
+          <span class="nav-counter" id="admNavCarts">0</span>
+        </button>
+
+        <button type="button" class="admin-nav-btn" data-adm-nav="reviews">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            التقييمات
+          </span>
+          <span class="nav-counter" id="admNavReviews">0</span>
+        </button>
+
+        <div class="admin-nav-label">النظام</div>
+        <button type="button" class="admin-nav-btn" data-adm-nav="settings">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            الإعدادات والمطور
+          </span>
+        </button>
+      </nav>
+
+      <div class="admin-side-foot">
+        <button type="button" id="backToStoreBtn" class="btn" style="width:100%;justify-content:flex-start;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          عرض المتجر للعملاء
+        </button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-title">
+          <button type="button" id="mobBackToStoreBtn" class="btn btn-sm btn-ghost" title="المتجر">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <h1 id="admPageTitle">نظرة عامة</h1>
+        </div>
+        <div class="admin-topbar-actions">
+          <button type="button" id="admQuickThemeBtn" class="btn btn-icon btn-sm btn-ghost" title="تبديل المظهر">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button type="button" id="admNewProductTopBtn" class="btn btn-primary btn-sm">+ منتج جديد</button>
+        </div>
+      </header>
+
+      <div class="admin-content" id="adminSectionMount"></div>
+    </div>
+
+    <!-- تنقل سفلي للجوال داخل لوحة المطور -->
+    <nav class="admin-mobile-nav" aria-label="تنقل لوحة المطور للجوال">
+      <button type="button" class="mob-nav-btn active" data-adm-nav="overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        الرئيسية
+      </button>
+      <button type="button" class="mob-nav-btn" data-adm-nav="products">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg>
+        المنتجات
+      </button>
+      <button type="button" class="mob-nav-btn" data-adm-nav="orders">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        الطلبات
+      </button>
+      <button type="button" class="mob-nav-btn" data-adm-nav="reviews">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        التقييمات
+      </button>
+      <button type="button" class="mob-nav-btn" data-adm-nav="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        الإعدادات
+      </button>
+    </nav>
   </div>
 
-  <header>
-    <div class="container nav">
-      <div class="brand" id="brandBtn">
-        <div class="brand-logo">AMH</div>
-        <div class="brand-text">
-          <strong>متجر AMH</strong>
-          <small>بوابة المنتجات الرقمية</small>
-        </div>
+  <!-- ===================== النوافذ المشتركة ===================== -->
+
+  <!-- نافذة تسجيل الدخول -->
+  <div id="authModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h3 id="authModalTitle">حسابك في المتجر</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="authModal" aria-label="إغلاق">✕</button>
       </div>
-      <div class="nav-actions">
-        <div class="accent-dots" title="لون المتجر">
-          <button class="dot-btn dot-gold" data-set-accent="gold"></button>
-          <button class="dot-btn dot-emerald" data-set-accent="emerald"></button>
-          <button class="dot-btn dot-blue" data-set-accent="blue"></button>
-        </div>
-        <button id="themeToggle" class="btn" title="تبديل الإضاءة">☀️</button>
-        <button id="authBtn" class="btn">تسجيل دخول</button>
-        <button id="myOrdersBtn" class="btn">📦 طلباتي</button>
-        <button id="cartBtn" class="btn">🛒 السلة <span id="cartCount" class="cart-badge">0</span></button>
-        <button id="adminBtn" class="btn btn-gold hidden">⚙️ لوحة المطور</button>
+      <div class="segmented">
+        <button type="button" id="tabLogin" class="active">تسجيل الدخول</button>
+        <button type="button" id="tabRegister">حساب جديد</button>
       </div>
-    </div>
-  </header>
-
-  <!-- واجهة العملاء -->
-  <main id="storeView" class="container">
-    <section class="hero">
-      <div class="hero-grid">
-        <div>
-          <div class="pill">🛡️ موثّق بوثيقة العمل الحر • بوابة Paylink المعتمدة</div>
-          <h1>ارتقِ بمذاكرتك وجمعاتك مع <span>منتجات AMH</span></h1>
-          <p>ملخصات تفاعلية، اختبارات ذكية، وألعاب جماعية جاهزة للتشغيل الفوري على الجوال والآيباد بدون تعقيد.</p>
-          <div class="hero-cta">
-            <a href="#productsSection" class="btn btn-gold">تصفح المنتجات الآن</a>
-            <a href="https://t.me/A_mh2" target="_blank" class="btn">تواصل مباشر (تيليجرام)</a>
-          </div>
-          <div class="pay-strip">
-            <span class="pay-chip"> Apple Pay</span>
-            <span class="pay-chip">مدى mada</span>
-            <span class="pay-chip">VISA</span>
-            <span class="pay-chip">Mastercard</span>
-          </div>
+      <form id="authForm" novalidate>
+        <div class="field">
+          <label for="authEmail">البريد الإلكتروني</label>
+          <input type="email" id="authEmail" class="input" autocomplete="email" placeholder="name@example.com" />
         </div>
-        <div class="hero-stats">
-          <div class="stat-card">
-            <strong>فوري</strong>
-            <span>تسليم وإيصال رسمي</span>
-          </div>
-          <div class="stat-card">
-            <strong>100%</strong>
-            <span>توافق جوال وآيباد</span>
-          </div>
-          <div class="stat-card">
-            <strong>0 ريال</strong>
-            <span>رسوم إضافية مخفية</span>
-          </div>
-          <div class="stat-card">
-            <strong>دعم مباشر</strong>
-            <span>رد سريع عبر تيليجرام</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="trust-grid">
-      <div class="trust-card">
-        <div class="trust-icon">🔒</div>
-        <div>
-          <h3>حماية كاملة للعميل</h3>
-          <p>الدفع يتم عبر صفحات رسمية بإيصال إلكتروني واضح.</p>
-        </div>
-      </div>
-      <div class="trust-card">
-        <div class="trust-icon">⚡</div>
-        <div>
-          <h3>جاهزية فورية</h3>
-          <p>منتجات مصممة لتعمل بسلاسة دون برامج معقدة.</p>
-        </div>
-      </div>
-      <div class="trust-card">
-        <div class="trust-icon">🎯</div>
-        <div>
-          <h3>محتوى عملي مجرّب</h3>
-          <p>تنسيق واضح يختصر وقتك في المراجعة واللعب.</p>
-        </div>
-      </div>
-    </section>
-
-    <div id="productsSection"></div>
-    <section class="offer-bar" aria-label="عداد العروض">
-      <div class="offer-title">🔥 عرض الإطلاق ينتهي قريباً — <span>اجمع منتجاتك في سلة واحدة قبل انتهاء الخصم</span></div>
-      <div class="countdown" id="countdownBox">
-        <div class="cd-box"><strong id="cdHours">06</strong><small>ساعة</small></div>
-        <div class="cd-box"><strong id="cdMins">45</strong><small>دقيقة</small></div>
-        <div class="cd-box"><strong id="cdSecs">00</strong><small>ثانية</small></div>
-      </div>
-    </section>
-    <section class="controls">
-      <div class="categories" id="categoryButtons"></div>
-      <div class="toolbar-extra">
-        <button id="wishlistFilterBtn" class="btn">❤️ المفضلة (<span id="wishCount">0</span>)</button>
-        <select id="sortSelect" class="select-box" aria-label="ترتيب المنتجات">
-          <option value="newest">الأحدث</option>
-          <option value="price-asc">الأقل سعراً</option>
-          <option value="price-desc">الأعلى سعراً</option>
-          <option value="discount">الأكثر خصماً</option>
-        </select>
-        <button id="compareOpenBtn" class="btn">⚖️ مقارنة (<span id="cmpCount">0</span>)</button>
-        <button id="viewModeBtn" class="btn" title="تبديل العرض">☰ قائمة</button>
-        <input type="search" id="searchInput" class="input" style="max-width: 240px;" placeholder="ابحث عن منتج أو باقة..." />
-      </div>
-    </section>
-
-    <section id="spotlightCard" class="spotlight-card hidden">
-      <div>
-        <div class="pill" style="margin-bottom:6px;">⭐ عرض اليوم المميز</div>
-        <h3 id="spotTitle"></h3>
-        <p id="spotDesc"></p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button id="spotAddBtn" class="btn btn-gold">أضف للسلة</button>
-        <button id="spotViewBtn" class="btn">معاينة</button>
-      </div>
-    </section>
-
-    <section class="price-filter-bar">
-      <label>الحد الأقصى للسعر: <span id="maxPriceLabel" style="color:var(--gold);">200 ريال</span></label>
-      <input type="range" id="maxPriceRange" min="10" max="200" step="5" value="200" style="flex:1;min-width:160px;accent-color:var(--gold);" />
-      <button id="openDocsModalBtn" class="btn" style="padding:6px 12px;font-size:0.82rem;">📄 التوثيق والضمان</button>
-      <button id="openNotifyModalBtn" class="btn" style="padding:6px 12px;font-size:0.82rem;">🔔 أبلغني بالعروض</button>
-    </section>
-
-    <section class="grid" id="productsGrid">
-      <p style="grid-column:1/-1;text-align:center;color:var(--muted);padding:44px;">جاري تحميل المنتجات...</p>
-    </section>
-
-    <section id="recentSection" class="recent-bar hidden">
-      <div style="font-weight:800;font-size:0.95rem;">👀 شوهد مؤخراً</div>
-      <div id="recentList" class="recent-list"></div>
-    </section>
-
-    <section class="section-card" style="text-align:center;">
-      <h2 style="font-size:1.25rem;font-weight:900;margin-bottom:6px;">📩 ما لقيت اللي تدور عليه؟</h2>
-      <p style="color:var(--muted);font-size:0.9rem;margin-bottom:14px;">اطلب ملخص لمادة معينة، أو لعبة جماعية، أو منتج رقمي مخصص لك.</p>
-      <button id="openCustomReqBtn" class="btn btn-gold">إرسال طلب منتج خاص</button>
-    </section>
-
-    <section class="growth-grid" id="growthSection">
-      <div class="growth-card">
-        <h3>🎡 عجلة الحظ التفاعلية</h3>
-        <p>جرّب حظك مرة واحدة للحصول على خصم فوري أو نقاط إضافية.</p>
-        <div class="wheel-wrap">
-          <canvas id="wheelCanvas" class="wheel-canvas" width="250" height="250"></canvas>
-          <button type="button" id="spinWheelBtn" class="btn btn-gold" style="width:100%;justify-content:center;">أدر العجلة الآن</button>
-          <div id="wheelResultText" style="font-size:0.86rem;color:var(--muted);text-align:center;"></div>
-        </div>
-      </div>
-
-      <div class="growth-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <h3 style="margin:0;">💎 النقاط والإحالة</h3>
-          <span class="points-badge" id="loyaltyPointsBadge">0 نقطة</span>
-        </div>
-        <p id="loyaltyTierLabel">سجّل دخولك لحفظ نقاطك ورابط إحالتك</p>
-        <div class="ref-box" id="referralLinkBox">سجّل دخولك للحصول على رابط الإحالة الخاص بك.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="copyReferralBtn" class="btn" style="flex:1;justify-content:center;">📋 نسخ الرابط</button>
-          <button type="button" id="redeemPointsBtn" class="btn btn-emerald" style="flex:1;justify-content:center;" disabled>استبدال 50 نقطة (خصم 10%)</button>
-        </div>
-        <small id="referralCountLabel" style="color:var(--muted);font-weight:700;">إحالات مسجلة: 0</small>
-      </div>
-
-      <div class="growth-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <h3 style="margin:0;">🗳️ صوّت للمنتج القادم</h3>
-          <small id="pollTotalVotes" style="color:var(--muted);font-weight:700;">إجمالي الأصوات: 0</small>
-        </div>
-        <p>شاركنا رأيك في المنتج القادم الذي نطلقه في المتجر.</p>
-        <div id="pollOptionsList"></div>
-      </div>
-    </section>
-
-    <section class="section-card" id="reviewsSection">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <h2 style="font-size:1.3rem;font-weight:900;">⭐ تقييمات العملاء</h2>
-          <p style="color:var(--muted);font-size:0.88rem;">آراء حقيقية محفوظة مباشرة في قاعدة البيانات.</p>
-        </div>
-        <button id="openReviewModalBtn" class="btn btn-gold">+ أضف تقييمك</button>
-      </div>
-      <div id="reviewsGrid" class="reviews-grid"></div>
-    </section>
-
-    <section class="faq-box">
-      <h2>الأسئلة الشائعة</h2>
-      <div class="faq-grid">
-        <div class="faq-item">
-          <h4>هل الدفع آمن؟</h4>
-          <p>نعم، يتم الدفع عبر روابط Paylink المعتمدة التي تدعم Apple Pay ومدى وفيزا مع إصدار إيصال رسمي.</p>
-        </div>
-        <div class="faq-item">
-          <h4>كيف أستلم المنتج بعد الدفع؟</h4>
-          <p>بعد إتمام الدفع يظهر لك رابط أو إيصال، ويمكنك إرساله على تيليجرام @A_mh2 لتأكيد التفعيل الفوري.</p>
-        </div>
-        <div class="faq-item">
-          <h4>هل أحتاج لتسجيل دخول؟</h4>
-          <p>التصفح متاح للجميع، وتسجيل الدخول يساعد في ربط طلبك وتسهيل المتابعة والدعم.</p>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- لوحة المطور المطوّرة -->
-  <section id="adminView" class="container admin-panel hidden">
-    <div class="admin-header">
-      <div>
-        <h1>⚙️ لوحة المطور الاحترافية</h1>
-        <p style="color: var(--muted); font-size: 0.9rem;">تحكم كامل بالمنتجات والصور من جهازك، الطلبات، التقييمات، وإعدادات المتجر.</p>
-      </div>
-      <button class="btn btn-gold" id="backToStoreBtn">← العودة لصفحة العملاء</button>
-    </div>
-
-    <div class="stats-grid">
-      <div class="kpi-card"><strong id="kpiProducts">0</strong><span>المنتجات</span></div>
-      <div class="kpi-card"><strong id="kpiClicks">0</strong><span>نقرات الشراء</span></div>
-      <div class="kpi-card"><strong id="kpiOrders">0</strong><span>إجمالي الطلبات</span></div>
-      <div class="kpi-card"><strong id="kpiReviews">0</strong><span>التقييمات</span></div>
-    </div>
-
-    <div class="admin-tabs" role="tablist">
-      <button type="button" class="admin-tab active" data-admin-tab="products">📦 المنتجات <span class="tab-pill" id="tabProductsCount">0</span></button>
-      <button type="button" class="admin-tab" data-admin-tab="orders">🧾 الطلبات <span class="tab-pill" id="tabPendingOrders">0</span></button>
-      <button type="button" class="admin-tab" data-admin-tab="reviews">⭐ التقييمات <span class="tab-pill" id="tabReviewsCount">0</span></button>
-      <button type="button" class="admin-tab" data-admin-tab="settings">🎛️ الإعدادات والنسخ</button>
-    </div>
-
-    <!-- تبويب المنتجات -->
-    <div id="adminTabProducts" class="admin-tab-panel">
-      <div class="admin-grid">
-        <div class="box">
-          <h2 id="formTitle">إضافة منتج جديد</h2>
-          <form id="productForm">
-            <input type="hidden" id="editId" />
-            <div class="form-group">
-              <label>اسم المنتج</label>
-              <input type="text" id="pTitle" class="input" required placeholder="مثال: باقة الألعاب الجماعية" />
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label>التصنيف</label>
-                <input type="text" id="pCategory" class="input" required placeholder="ألعاب / ملخصات" />
-              </div>
-              <div class="form-group">
-                <label>شارة (اختياري)</label>
-                <input type="text" id="pBadge" class="input" placeholder="الأكثر مبيعاً" />
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label>السعر (ريال)</label>
-                <input type="number" id="pPrice" class="input" required min="1" placeholder="39" />
-              </div>
-              <div class="form-group">
-                <label>السعر قبل الخصم (اختياري)</label>
-                <input type="number" id="pOldPrice" class="input" min="1" placeholder="65" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label>رابط الدفع (Paylink)</label>
-              <input type="url" id="pPaylink" class="input" required placeholder="https://paylink.sa/..." />
-            </div>
-
-            <div class="form-group">
-              <label>صورة المنتج (اختر مباشرة من الاستوديو / جهازك)</label>
-              <label class="upload-zone" id="uploadDropZone" for="pImageFile">
-                <span style="font-size:1.6rem;">🖼️</span>
-                <strong>اضغط هنا لاختيار صورة من جهازك</strong>
-                <small>يتم ضغط الصورة تلقائياً لتعمل بسرعة عالية ومجاناً داخل المتجر</small>
-                <input type="file" id="pImageFile" accept="image/*" class="hidden" />
-              </label>
-
-              <div id="uploadPreviewBox" class="upload-preview-box hidden">
-                <img id="uploadPreviewImg" src="" alt="معاينة الصورة" />
-                <div class="upload-preview-meta">
-                  <span id="uploadSizeLabel">جاهزة للرفع</span>
-                  <button type="button" id="removeImgBtn" class="btn btn-danger" style="padding:4px 10px;font-size:0.76rem;">حذف الصورة</button>
-                </div>
-              </div>
-
-              <details style="margin-top:8px;">
-                <summary style="cursor:pointer;font-size:0.8rem;color:var(--muted);font-weight:700;">أو لصق رابط صورة خارجي (اختياري)</summary>
-                <input type="url" id="pImage" class="input" style="margin-top:6px;" placeholder="https://..." />
-              </details>
-            </div>
-
-            <div class="form-group">
-              <label>وصف المنتج</label>
-              <textarea id="pDesc" class="input" rows="3" required placeholder="اشرح باختصار إيش يحصل عليه العميل..."></textarea>
-            </div>
-
-            <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:0.86rem;font-weight:700;cursor:pointer;">
-              <input type="checkbox" id="pHidden" /> حفظ كمسودة (مخفي عن العملاء مؤقتاً)
-            </label>
-
-            <div style="display: flex; gap: 8px;">
-              <button type="submit" id="saveProdBtn" class="btn btn-emerald" style="flex: 1; justify-content: center;">حفظ ونشر</button>
-              <button type="button" id="cancelEditBtn" class="btn hidden">إلغاء</button>
-            </div>
-          </form>
-
-          <div class="live-preview-wrap">
-            <span class="live-preview-label">👁️ معاينة حية لبطاقة المنتج كما يراها العميل</span>
-            <div class="mini-card" id="liveCardPreview">
-              <div class="card-img-wrap" id="lpImgWrap">
-                <div class="img-fallback">AMH<small id="lpCatFallback">التصنيف</small></div>
-              </div>
-              <div class="card-body">
-                <span class="cat-label" id="lpCat">التصنيف</span>
-                <h4 id="lpTitle">اسم المنتج سيظهر هنا</h4>
-                <p id="lpDesc">وصف المنتج المختصر سيظهر هنا للعملاء...</p>
-                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border);">
-                  <strong style="color:var(--gold);font-size:1.15rem;" id="lpPrice">0 ريال</strong>
-                  <span style="color:var(--emerald);font-size:0.76rem;font-weight:800;">⚡ تسليم فوري</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-            <h2 style="margin-bottom:0;">المنتجات المنشورة (<span id="productsCount">0</span>)</h2>
-            <input type="search" id="adminProdSearch" class="input" style="max-width:220px;padding:8px 12px;font-size:0.84rem;" placeholder="بحث سريع في منتجاتك..." />
-          </div>
-          <div id="adminProductsList"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- تبويب الطلبات -->
-    <div id="adminTabOrders" class="admin-tab-panel hidden">
-      <div class="box">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <h2 style="margin-bottom:0;">📦 الطلبات والإيصالات الواردة</h2>
-          <button type="button" id="exportOrdersCsvBtn" class="btn" style="padding:7px 12px;font-size:0.82rem;">📥 تصدير الطلبات (CSV)</button>
-        </div>
-        <div class="filter-pills" id="orderFilterPills">
-          <button type="button" class="cat-btn active" data-order-filter="الكل">الكل</button>
-          <button type="button" class="cat-btn" data-order-filter="قيد المراجعة">⏳ قيد المراجعة</button>
-          <button type="button" class="cat-btn" data-order-filter="مكتمل">✅ مكتمل</button>
-        </div>
-        <div id="adminOrdersList"></div>
-      </div>
-    </div>
-
-    <!-- تبويب التقييمات -->
-    <div id="adminTabReviews" class="admin-tab-panel hidden">
-      <div class="box">
-        <h2>⭐ إدارة تقييمات العملاء</h2>
-        <p style="color:var(--muted);font-size:0.86rem;margin-bottom:14px;">يمكنك مراجعة وحذف أي تقييم غير مناسب أو مكرر فوراً.</p>
-        <div id="adminReviewsList"></div>
-      </div>
-    </div>
-
-    <!-- تبويب الإعدادات والنسخ الاحتياطي -->
-    <div id="adminTabSettings" class="admin-tab-panel hidden">
-      <div class="box" style="margin-bottom:20px;">
-        <h2>🎛️ إعدادات الشريط الإعلاني وأكواد الخصم</h2>
-        <div class="form-row">
-          <div class="form-group">
-            <label>نص الشريط العلوي</label>
-            <input type="text" id="bannerTextInput" class="input" placeholder="عروض إطلاق حصرية على المنتجات الرقمية" />
-          </div>
-          <div class="form-group">
-            <label>كود الخصم (مثال: AMH15)</label>
-            <input type="text" id="promoCodeInput" class="input" placeholder="AMH15" />
-          </div>
-        </div>
-        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-          <div style="width:160px;">
-            <label style="display:block;font-size:0.82rem;color:var(--muted);font-weight:700;margin-bottom:4px;">نسبة الخصم %</label>
-            <input type="number" id="promoDiscountInput" class="input" min="1" max="80" placeholder="15" />
-          </div>
-          <label style="display:flex;align-items:center;gap:6px;margin-top:18px;font-weight:700;font-size:0.86rem;cursor:pointer;">
-            <input type="checkbox" id="maintenanceToggle" /> تفعيل وضع الصيانة
+        <div class="field">
+          <label for="authPassword">
+            <span>كلمة المرور</span>
+            <button type="button" id="togglePassVisBtn" class="btn-link" style="font-size:0.75rem;">إظهار</button>
           </label>
-          <button id="saveStoreSettingsBtn" class="btn btn-gold" style="margin-top:18px;">حفظ الإعدادات</button>
+          <input type="password" id="authPassword" class="input" autocomplete="current-password" placeholder="••••••••" />
         </div>
-      </div>
-
-      <div class="box">
-        <h2>💾 النسخ الاحتياطي وتصدير البيانات</h2>
-        <p style="color:var(--muted);font-size:0.86rem;">احفظ نسخة من منتجاتك وطلباتك على جهازك في أي وقت بضغطة زر.</p>
-        <div class="backup-grid">
-          <button type="button" id="exportCsvBtn" class="btn" style="justify-content:center;">📥 تصدير المنتجات (CSV)</button>
-          <button type="button" id="exportOrdersCsvBtn2" class="btn" style="justify-content:center;">🧾 تصدير الطلبات (CSV)</button>
-          <button type="button" id="exportJsonBackupBtn" class="btn btn-gold" style="justify-content:center;">🗄️ نسخة احتياطية كاملة (JSON)</button>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" id="forgotPassBtn" class="btn-link">نسيت كلمة المرور؟</button>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <footer>
-    <div class="container">
-      <p><strong>متجر AMH</strong> — جميع الحقوق محفوظة • موثّق بوثيقة العمل الحر • <a href="https://t.me/A_mh2" target="_blank" style="color:var(--gold);text-decoration:none;font-weight:700;">@A_mh2</a></p>
-    </div>
-  </footer>
-
-  <!-- نافذة تسجيل الدخول / إنشاء حساب -->
-  <div id="authModal" class="modal-backdrop hidden">
-    <div class="modal">
-      <div class="auth-tabs">
-        <div class="auth-tab active" id="tabLogin">تسجيل دخول</div>
-        <div class="auth-tab" id="tabRegister">حساب جديد</div>
-      </div>
-      <div class="form-group">
-        <label>البريد الإلكتروني</label>
-        <input type="email" id="authEmail" class="input" placeholder="name@example.com" />
-      </div>
-      <div class="form-group">
-        <label>كلمة المرور (6 أحرف فأكثر)</label>
-        <input type="password" id="authPassword" class="input" placeholder="••••••••" />
-      </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
-        <button type="button" id="forgotPassBtn" class="link-btn">نسيت كلمة المرور؟</button>
-      </div>
-      <div id="authError" class="err-msg hidden"></div>
-      <div class="modal-actions">
-        <button id="authSubmitBtn" class="btn btn-gold" style="flex:1;justify-content:center;">دخول</button>
-        <button id="closeAuthBtn" class="btn">إغلاق</button>
-      </div>
+        <div id="authError" class="form-error hidden"></div>
+        <div class="modal-footer">
+          <button type="submit" id="authSubmitBtn" class="btn btn-primary" style="flex:1;">دخول</button>
+          <button type="button" class="btn" data-close="authModal">إلغاء</button>
+        </div>
+      </form>
     </div>
   </div>
 
-
-  <!-- درج سلة المشتريات -->
-  <div id="cartDrawer" class="drawer-backdrop hidden">
+  <!-- درج السلة -->
+  <div id="cartDrawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="سلة المشتريات">
     <aside class="drawer">
       <div class="drawer-head">
-        <h3>🛒 سلة المشتريات</h3>
-        <button id="closeCartBtn" class="btn">✕</button>
+        <h3>سلة المشتريات</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="cartDrawer" aria-label="إغلاق السلة">✕</button>
       </div>
-      <div id="cartItemsList" style="display:flex;flex-direction:column;gap:10px;"></div>
-      <div class="cart-summary">
-        <div>
-          <div style="font-size:0.8rem;color:var(--muted);font-weight:700;" id="cartGoalText">أضف منتجات بقيمة 100 ريال لشارة VIP</div>
-          <div class="goal-bar"><div id="cartGoalFill" class="goal-fill" style="width:0%;"></div></div>
-        </div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:700;cursor:pointer;">
-          <input type="checkbox" id="giftModeToggle" /> 🎁 إرسال الطلب كهدية
+      <div id="cartItemsList" class="drawer-body"></div>
+      <div class="drawer-foot">
+        <label class="switch-row" style="padding:9px 12px;">
+          <span class="switch-text"><strong>إرسال كهدية</strong><small>أضف اسم المستلم أو حسابه</small></span>
+          <span class="switch"><input type="checkbox" id="giftModeToggle" /><span class="switch-track"></span></span>
         </label>
-        <input type="text" id="giftRecipientInput" class="input hidden" placeholder="اسم المستلم أو حسابه على تيليجرام" />
-        <div class="summary-row">
-          <span>عدد المنتجات</span>
-          <span id="cartTotalQty">0</span>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <input type="text" id="cartPromoInput" class="input" placeholder="كود الخصم (مثل AMH15)" />
-          <button id="applyPromoBtn" class="btn">تطبيق</button>
-        </div>
-        <div class="summary-row" style="color:var(--emerald);">
-          <span>الخصم</span>
-          <span id="cartDiscountAmount">0 ريال</span>
-        </div>
-        <div class="summary-row summary-total">
-          <span>الإجمالي النهائي</span>
-          <span id="cartTotalPrice">0 ريال</span>
-        </div>
-        <button id="checkoutCartBtn" class="btn btn-gold" style="width:100%;justify-content:center;padding:12px;">إتمام الطلب وعرض روابط الدفع</button>
-        <div id="cartUpsellBox"></div>
-        <div id="cartPayLinks" class="pay-links-box hidden"></div>
-        <button id="clearCartBtn" class="btn btn-danger" style="width:100%;justify-content:center;">إفراغ السلة</button>
+        <input type="text" id="giftRecipientInput" class="input hidden" placeholder="اسم المستلم أو @username" />
+        <div class="summary-line"><span>عدد المنتجات</span><span id="cartTotalQty">0</span></div>
+        <div class="summary-line total"><span>الإجمالي</span><span id="cartTotalPrice">0 ريال</span></div>
+        <button type="button" id="checkoutCartBtn" class="btn btn-primary btn-lg" style="width:100%;">إتمام الطلب</button>
+        <div id="cartPayLinks" class="pay-links-stack hidden"></div>
+        <button type="button" id="clearCartBtn" class="btn btn-ghost btn-sm" style="color:var(--danger);align-self:center;">إفراغ السلة</button>
       </div>
     </aside>
   </div>
 
+  <!-- نافذة تفاصيل المنتج -->
+  <div id="productModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="تفاصيل المنتج">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>تفاصيل المنتج</h3>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="pdShareBtn" class="btn btn-sm">نسخ الرابط</button>
+          <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="productModal" aria-label="إغلاق">✕</button>
+        </div>
+      </div>
+      <div id="productModalBody"></div>
+    </div>
+  </div>
 
-  <!-- نافذة المعاينة السريعة -->
-  <div id="quickViewModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:520px;">
-      <div id="qvContent"></div>
-      <div class="modal-actions">
-        <button id="qvShareBtn" class="btn">🔗 نسخ رابط المشاركة</button>
-        <button id="closeQvBtn" class="btn btn-gold" style="flex:1;justify-content:center;">إغلاق</button>
+  <!-- نافذة طلباتي ومكتبتي -->
+  <div id="ordersModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="طلباتي">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3>طلباتي ومكتبتي الرقمية</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="ordersModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="segmented">
+        <button type="button" id="ordTabList" class="active">طلباتي السابقة</button>
+        <button type="button" id="ordTabSubmit">تأكيد دفعة / إرسال إيصال</button>
+      </div>
+
+      <div id="ordersListPane">
+        <div id="myOrdersList"></div>
+      </div>
+
+      <div id="ordersSubmitPane" class="hidden">
+        <form id="submitOrderForm">
+          <div class="field">
+            <label for="ordProductSelect">المنتج</label>
+            <select id="ordProductSelect" class="select"></select>
+          </div>
+          <div class="field hidden" id="ordCustomProdWrap">
+            <label for="ordCustomProduct">اكتب اسم المنتج</label>
+            <input type="text" id="ordCustomProduct" class="input" placeholder="مثال: باقة ملخصات القانون" />
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="ordReceipt">رقم الإيصال / العملية</label>
+              <input type="text" id="ordReceipt" class="input" required placeholder="مثال: PL-482910" />
+            </div>
+            <div class="field">
+              <label for="ordGiftTo">اسم المستلم (اختياري)</label>
+              <input type="text" id="ordGiftTo" class="input" placeholder="إذا كان الطلب هدية" />
+            </div>
+          </div>
+          <div class="field">
+            <label>صورة الإيصال (اختياري — تُضغط تلقائياً)</label>
+            <label class="dropzone" for="ordReceiptFile" style="padding:14px;">
+              <strong id="ordReceiptFileLabel">اضغط لاختيار لقطة الإيصال</strong>
+              <small>تساعدنا على تسريع مراجعة واعتماد طلبك</small>
+              <input type="file" id="ordReceiptFile" accept="image/*" class="hidden" />
+            </label>
+          </div>
+          <div class="field">
+            <label for="ordNote">ملاحظة إضافية (اختياري)</label>
+            <input type="text" id="ordNote" class="input" placeholder="أي تفاصيل تود إضافتها" />
+          </div>
+          <button type="submit" id="submitOrderBtn" class="btn btn-primary btn-lg" style="width:100%;">إرسال الإيصال للمراجعة</button>
+        </form>
       </div>
     </div>
   </div>
 
   <!-- نافذة إضافة تقييم -->
-  <div id="reviewModal" class="modal-backdrop hidden">
+  <div id="reviewModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="إضافة تقييم">
     <div class="modal">
-      <h3>⭐ أضف تقييمك</h3>
-      <div class="form-group">
-        <label>المنتج</label>
-        <select id="revProductSelect" class="input"></select>
+      <div class="modal-head">
+        <h3>أضف تقييمك</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="reviewModal" aria-label="إغلاق">✕</button>
       </div>
-      <div class="form-group">
-        <label>التقييم (من 1 إلى 5)</label>
-        <select id="revRating" class="input">
-          <option value="5">★★★★★ (5)</option>
-          <option value="4">★★★★☆ (4)</option>
-          <option value="3">★★★☆☆ (3)</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>تعليقك</label>
-        <textarea id="revComment" class="input" rows="3" placeholder="شارك تجربتك باختصار..."></textarea>
-      </div>
-      <div class="modal-actions">
-        <button id="submitReviewBtn" class="btn btn-gold" style="flex:1;justify-content:center;">نشر التقييم</button>
-        <button id="closeReviewBtn" class="btn">إلغاء</button>
-      </div>
+      <form id="reviewForm">
+        <div class="field">
+          <label for="revProductSelect">المنتج</label>
+          <select id="revProductSelect" class="select"></select>
+        </div>
+        <div class="field">
+          <label>تقييمك</label>
+          <div class="star-picker" id="revStarPicker">
+            <button type="button" data-star="1" class="active">★</button>
+            <button type="button" data-star="2" class="active">★</button>
+            <button type="button" data-star="3" class="active">★</button>
+            <button type="button" data-star="4" class="active">★</button>
+            <button type="button" data-star="5" class="active">★</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="revComment">تعليقك</label>
+          <textarea id="revComment" class="textarea" required placeholder="شارك تجربتك باختصار..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" id="submitReviewBtn" class="btn btn-primary" style="flex:1;">نشر التقييم</button>
+          <button type="button" class="btn" data-close="reviewModal">إلغاء</button>
+        </div>
+      </form>
     </div>
   </div>
-
-  <!-- نافذة طلباتي وإرسال إيصال -->
-  <div id="ordersModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:540px;">
-      <h3>📦 طلباتي وإرسال إيصال الدفع</h3>
-      <div class="form-row">
-        <div class="form-group">
-          <label>اسم المنتج المشتراة</label>
-          <input type="text" id="ordProduct" class="input" placeholder="مثال: باقة الألعاب" />
-        </div>
-        <div class="form-group">
-          <label>رقم الإيصال / العملية</label>
-          <input type="text" id="ordReceipt" class="input" placeholder="PL-123456" />
-        </div>
-      </div>
-      <button id="submitOrderBtn" class="btn btn-emerald" style="width:100%;justify-content:center;margin-bottom:14px;">إرسال الإيصال للمراجعة</button>
-      <div id="myOrdersList" style="max-height:240px;overflow-y:auto;"></div>
-      <div class="modal-actions">
-        <button id="closeOrdersBtn" class="btn" style="width:100%;justify-content:center;">إغلاق</button>
-      </div>
-    </div>
-  </div>
-
 
   <!-- نافذة طلب منتج خاص -->
-  <div id="customReqModal" class="modal-backdrop hidden">
+  <div id="customReqModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="طلب منتج خاص">
     <div class="modal">
-      <h3>📩 طلب منتج خاص</h3>
-      <div class="form-group">
-        <label>وش المنتج اللي تحتاجه؟</label>
-        <input type="text" id="reqTitle" class="input" placeholder="مثال: ملخص مادة القانون التجاري" />
+      <div class="modal-head">
+        <h3>طلب منتج خاص</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="customReqModal" aria-label="إغلاق">✕</button>
       </div>
-      <div class="form-group">
-        <label>تفاصيل إضافية</label>
-        <textarea id="reqDetails" class="input" rows="3" placeholder="اكتب التفاصيل أو طريقة التواصل المفضلة..."></textarea>
+      <form id="customReqForm">
+        <div class="field">
+          <label for="reqTitle">اسم أو فكرة المنتج</label>
+          <input type="text" id="reqTitle" class="input" required placeholder="مثال: ملخص مادة أو لعبة جماعية مخصصة" />
+        </div>
+        <div class="field">
+          <label for="reqDetails">التفاصيل</label>
+          <textarea id="reqDetails" class="textarea" placeholder="اكتب ما تحتاجه وسنرد عليك عبر تيليجرام..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary" style="flex:1;">إرسال عبر تيليجرام</button>
+          <button type="button" class="btn" data-close="customReqModal">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- نافذة الإيصال القابل للطباعة -->
+  <div id="receiptModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="إيصال الطلب">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>إيصال الطلب</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="receiptModal" aria-label="إغلاق">✕</button>
       </div>
-      <div class="modal-actions">
-        <button id="sendCustomReqBtn" class="btn btn-gold" style="flex:1;justify-content:center;">إرسال عبر تيليجرام</button>
-        <button id="closeCustomReqBtn" class="btn">إغلاق</button>
+      <div id="receiptPrintArea" class="receipt-sheet"></div>
+      <div class="modal-footer">
+        <button type="button" id="printReceiptBtn" class="btn btn-primary" style="flex:1;">طباعة / حفظ PDF</button>
+        <button type="button" class="btn" data-close="receiptModal">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تكبير الصورة (Lightbox) -->
+  <div id="lightboxModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="معاينة الصورة">
+    <img id="lightboxImg" class="lightbox-img" src="" alt="معاينة" />
+  </div>
+
+  <!-- نافذة التأكيد الداخلية (بديل confirm) -->
+  <div id="confirmModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="تأكيد الإجراء">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h3 id="confirmTitle">تأكيد</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" id="confirmCancelX" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="confirmMessage" style="font-size:0.9rem;color:var(--ink-secondary);line-height:1.6;"></p>
+      <div class="modal-footer">
+        <button type="button" id="confirmOkBtn" class="btn btn-danger" style="flex:1;">تأكيد</button>
+        <button type="button" id="confirmCancelBtn" class="btn">إلغاء</button>
       </div>
     </div>
   </div>
 
   <!-- شاشة الصيانة -->
-  <div id="maintOverlay" class="maint-overlay hidden">
-    <div>
-      <h1 style="font-size:2rem;margin-bottom:10px;color:var(--gold);">🛠️ المتجر تحت التحديث</h1>
-      <p style="color:var(--muted);max-width:420px;margin:0 auto 18px;">نضيف حالياً منتجات وعروض جديدة، سنعود للعمل خلال دقائق.</p>
-      <a href="https://t.me/A_mh2" target="_blank" class="btn btn-gold">تواصل معنا على تيليجرام</a>
+  <div id="maintOverlay" class="maint-screen hidden">
+    <div class="maint-card">
+      <div class="brand-mark" style="margin:0 auto;width:48px;height:48px;font-size:1rem;">AMH</div>
+      <h1>المتجر قيد التحديث</h1>
+      <p>نعمل حالياً على تحسين المتجر وإضافة منتجات جديدة، وسنعود للعمل قريباً.</p>
+      <a id="maintTelegramLink" href="https://t.me/A_mh2" target="_blank" rel="noopener" class="btn btn-primary">تواصل معنا عبر تيليجرام</a>
     </div>
   </div>
 
-  <a href="https://t.me/A_mh2" target="_blank" class="floating-tg">💬 دعم تيليجرام</a>
+  <!-- الإشعارات -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-
-  <!-- نافذة المقارنة -->
-  <div id="compareModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:680px;">
-      <h3>⚖️ مقارنة المنتجات</h3>
-      <div id="compareBody" style="overflow-x:auto;"></div>
-      <div class="modal-actions">
-        <button id="clearCompareBtn" class="btn btn-danger">مسح المقارنة</button>
-        <button id="closeCompareBtn" class="btn btn-gold" style="flex:1;justify-content:center;">إغلاق</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- نافذة التوثيق والضمان -->
-  <div id="docsModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:480px;">
-      <h3>📄 التوثيق والضمان</h3>
-      <p style="color:var(--muted);font-size:0.92rem;margin-bottom:10px;">متجر AMH موثّق بوثيقة العمل الحر، وتتم عمليات الدفع عبر روابط Paylink المعتمدة بإيصال إلكتروني رسمي.</p>
-      <p style="color:var(--muted);font-size:0.92rem;">في حال وجود أي مشكلة في الملف أو التسليم، يمكنك التواصل مباشرة مع <strong style="color:var(--gold);">@A_mh2</strong> مرفقاً رقم الإيصال للمعالجة الفورية.</p>
-      <div class="modal-actions">
-        <button id="closeDocsBtn" class="btn btn-gold" style="width:100%;justify-content:center;">حسناً</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- نافذة أبلغني بالعروض -->
-  <div id="notifyModal" class="modal-backdrop hidden">
-    <div class="modal">
-      <h3>🔔 أبلغني عند توفر عروض</h3>
-      <div class="form-group">
-        <label>يوزر تيليجرام أو بريدك الإلكتروني</label>
-        <input type="text" id="notifyContactInput" class="input" placeholder="@username أو email@example.com" />
-      </div>
-      <div class="modal-actions">
-        <button id="saveNotifyBtn" class="btn btn-gold" style="flex:1;justify-content:center;">حفظ التنبيه</button>
-        <button id="closeNotifyBtn" class="btn">إغلاق</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="toastBox" class="toast-msg hidden"></div>
-  <button id="backTopBtn" class="back-top" title="العودة للأعلى">↑</button>
-
-    <script type="module">
-    import { initStoreListeners, onStateChange } from "./store.js";
-    import { initCartListeners } from "./cart.js";
-    import { initAdminListeners, initPhase3Admin, renderAdminList, renderAdminOrders, renderAdminReviews, updateAdminKPIs } from "./admin.js";
-    import { initGrowthModule } from "./growth.js";
-
-    initStoreListeners();
-    initCartListeners();
-    initAdminListeners();
-    initPhase3Admin();
-    initGrowthModule();
-
-    onStateChange(() => {
-      renderAdminList();
-      renderAdminOrders();
-      renderAdminReviews();
-      updateAdminKPIs();
-    });
-  </script>
+  <script type="module" src="./store.js?v=20"></script>
 </body>
 </html>
