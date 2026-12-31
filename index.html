@@ -1280,10 +1280,8 @@
       const box = document.getElementById("cartPayLinks");
       box.classList.remove("hidden");
       const summaryText = encodeURIComponent(
-        `طلب جديد من متجر AMH (${currentUser.email}):
-` +
-        cart.map(i => `- ${i.title} (x${i.qty}) = ${i.price * i.qty} ريال`).join("
-")
+        `طلب جديد من متجر AMH (${currentUser.email}):\n` +
+        cart.map(i => `- ${i.title} (x${i.qty}) = ${i.price * i.qty} ريال`).join("\n")
       );
       box.innerHTML = `
         <p style="font-size:0.82rem;color:var(--muted);">روابط الدفع المباشرة لمنتجات السلة (لأن كل رابط Paylink مستقل):</p>
