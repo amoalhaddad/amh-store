@@ -29,6 +29,16 @@ function launchConfetti(x = window.innerWidth / 2, y = window.innerHeight / 3) {
 export function saveCart() {
   localStorage.setItem("amh_cart", JSON.stringify(state.cart));
   renderCart();
+  if (state.currentUser && state.cart.length) {
+    import("./firebase-config.js").then(({ db, doc, setDoc }) => {
+      setDoc(doc(db, "abandoned_carts", state.currentUser.uid), {
+        userEmail: state.currentUser.email,
+        items: state.cart,
+        total: state.cart.reduce((s, i) => s + i.price * i.qty, 0),
+        updatedAt: Date.now()
+      }, { merge: true }).catch(() => {});
+    });
+  }
 }
 
 export function addToCart(p) {
@@ -170,6 +180,31 @@ export function initCartListeners() {
     document.getElementById("ordersModal").classList.remove("hidden");
   };
   document.getElementById("closeOrdersBtn").onclick = () => document.getElementById("ordersModal").classList.add("hidden");
+  let receiptImageData = "";
+  const recFileEl = document.getElementById("ordReceiptFile");
+  if (recFileEl) {
+    recFileEl.onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 640 / img.width);
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          receiptImageData = canvas.toDataURL("image/jpeg", 0.65);
+          const lbl = document.getElementById("ordReceiptFileLabel");
+          if (lbl) lbl.textContent = "✅ تم إرفاق صورة الإيصال";
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+
   document.getElementById("submitOrderBtn").onclick = async () => {
     if (!requireVerifiedUser()) return;
     const prod = document.getElementById("ordProduct").value.trim();
@@ -179,11 +214,16 @@ export function initCartListeners() {
       userEmail: state.currentUser.email,
       productName: prod,
       receipt: rec,
+      receiptImage: receiptImageData || "",
       status: "قيد المراجعة",
       createdAt: Date.now()
     });
     document.getElementById("ordProduct").value = "";
     document.getElementById("ordReceipt").value = "";
+    if (recFileEl) recFileEl.value = "";
+    receiptImageData = "";
+    const lbl = document.getElementById("ordReceiptFileLabel");
+    if (lbl) lbl.textContent = "إرفاق صورة الإيصال (اختياري)";
     showToast("تم إرسال الإيصال للمراجعة");
   };
 

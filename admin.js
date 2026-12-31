@@ -1,4 +1,4 @@
-import { db, collection, addDoc, updateDoc, deleteDoc, doc, setDoc } from "./firebase-config.js";
+import { db, collection, addDoc, updateDoc, deleteDoc, doc, setDoc, onSnapshot, query, orderBy } from "./firebase-config.js";
 import { state, showToast } from "./store.js";
 
 let uploadedImageData = "";
@@ -413,4 +413,241 @@ export function initAdminListeners() {
   };
 
   updateLivePreview();
+}
+
+
+
+let abandonedCarts = [];
+let auditLogs = [];
+
+export function logAdminAudit(action) {
+  const entry = { action, at: new Date().toLocaleString("ar-SA") };
+  auditLogs = [entry, ...auditLogs].slice(0, 25);
+  localStorage.setItem("amh_audit_log", JSON.stringify(auditLogs));
+  renderAuditLog();
+}
+
+function renderAuditLog() {
+  const el = document.getElementById("adminAuditLogList");
+  if (!el) return;
+  if (!auditLogs.length) {
+    el.innerHTML = `<p style="color:var(--muted);font-size:0.86rem;">لا توجد سجلات نشاط بعد.</p>`;
+    return;
+  }
+  el.innerHTML = auditLogs.map(a => `
+    <div class="order-row"><span>${a.action}</span><small style="color:var(--muted);">${a.at}</small></div>
+  `).join("");
+}
+
+function renderStoreHealthChecker() {
+  const el = document.getElementById("storeHealthBox");
+  if (!el) return;
+  const noImg = state.products.filter(p => !p.image).length;
+  const noLink = state.products.filter(p => !p.paylink).length;
+  const hiddenCnt = state.products.filter(p => p.hidden).length;
+  const pendingOrd = state.orders.filter(o => o.status !== "مكتمل").length;
+
+  el.innerHTML = `
+    <div class="health-grid">
+      <div class="health-card ${noImg ? "warn" : "ok"}"><strong>${noImg}</strong><span>منتجات بدون صورة</span></div>
+      <div class="health-card ${noLink ? "warn" : "ok"}"><strong>${noLink}</strong><span>منتجات بدون رابط دفع</span></div>
+      <div class="health-card"><strong>${hiddenCnt}</strong><span>مسودات مخفية</span></div>
+      <div class="health-card ${pendingOrd ? "warn" : "ok"}"><strong>${pendingOrd}</strong><span>طلبات بانتظار الاعتماد</span></div>
+    </div>
+  `;
+}
+
+function renderAbandonedCarts() {
+  const el = document.getElementById("adminAbandonedList");
+  if (!el) return;
+  if (!abandonedCarts.length) {
+    el.innerHTML = `<p style="color:var(--muted);font-size:0.86rem;">لا توجد سلات متروكة حالياً.</p>`;
+    return;
+  }
+  el.innerHTML = abandonedCarts.map(c => `
+    <div class="order-row">
+      <div>
+        <strong>${c.userEmail}</strong>
+        <div style="font-size:0.82rem;color:var(--muted);">${(c.items || []).map(i => `${i.title} (x${i.qty})`).join("، ")}</div>
+      </div>
+      <span style="color:var(--gold);font-weight:800;">${c.total || 0} ريال</span>
+    </div>
+  `).join("");
+}
+
+function renderKeysVaultOptions() {
+  const sel = document.getElementById("vaultProductSelect");
+  if (!sel) return;
+  sel.innerHTML = state.products.map(p => `<option value="${p.id}">${p.title}</option>`).join("");
+  renderVaultKeysList();
+}
+
+function renderVaultKeysList() {
+  const sel = document.getElementById("vaultProductSelect");
+  const list = document.getElementById("vaultKeysList");
+  if (!sel || !list) return;
+  const prod = state.products.find(p => p.id === sel.value);
+  const keys = prod?.licenseKeys || [];
+  if (!keys.length) {
+    list.innerHTML = `<p style="color:var(--muted);font-size:0.84rem;">لا توجد أكواد محفوظة لهذا المنتج.</p>`;
+    return;
+  }
+  list.innerHTML = keys.map(k => `
+    <span class="key-pill ${k.used ? "used" : ""}">${k.code} ${k.used ? "(مستخدم)" : "(متاح)"}</span>
+  `).join("");
+}
+
+export function initPhase3Admin() {
+  auditLogs = JSON.parse(localStorage.getItem("amh_audit_log") || "[]");
+  renderAuditLog();
+  renderStoreHealthChecker();
+  renderKeysVaultOptions();
+
+  // Attach receipt image inside ordersModal if not present
+  const ordModal = document.querySelector("#ordersModal .modal");
+  if (ordModal && !document.getElementById("ordReceiptFile")) {
+    const wrap = document.createElement("div");
+    wrap.className = "form-group";
+    wrap.innerHTML = `
+      <label class="upload-zone" for="ordReceiptFile" style="padding:10px;">
+        <span id="ordReceiptFileLabel" style="font-size:0.84rem;font-weight:800;">إرفاق صورة الإيصال (اختياري)</span>
+        <input type="file" id="ordReceiptFile" accept="image/*" class="hidden" />
+      </label>
+    `;
+    const subBtn = document.getElementById("submitOrderBtn");
+    if (subBtn) ordModal.insertBefore(wrap, subBtn);
+    window.AMH_CART?.initCartListeners?.();
+  }
+
+  // Add Phase 3 card inside adminTabSettings
+  const settingsTab = document.getElementById("adminTabSettings");
+  if (settingsTab && !document.getElementById("phase3AdminBox")) {
+    const box = document.createElement("div");
+    box.id = "phase3AdminBox";
+    box.className = "box";
+    box.style.marginTop = "20px";
+    box.innerHTML = `
+      <h2>🩺 فاحص صحة المتجر والقوالب الموسمية</h2>
+      <div id="storeHealthBox"></div>
+      <div style="margin-bottom:14px;">
+        <label style="display:block;font-size:0.84rem;font-weight:700;margin-bottom:6px;">قوالب موسمية سريعة</label>
+        <div class="season-bar">
+          <button type="button" class="btn" data-season="gold">✨ افتراضي ذهبي</button>
+          <button type="button" class="btn" data-season="emerald">🌙 رمضان / زمردي</button>
+          <button type="button" class="btn" data-season="blue">🎓 موسم الاختبارات</button>
+        </div>
+      </div>
+
+      <div class="form-row" style="margin-bottom:14px;">
+        <div class="form-group">
+          <label>خصم جماعي على كل المنتجات %</label>
+          <input type="number" id="bulkDiscountPct" class="input" min="1" max="70" placeholder="20" />
+        </div>
+        <div style="display:flex;align-items:flex-end;margin-bottom:12px;">
+          <button type="button" id="applyBulkDiscountBtn" class="btn btn-gold" style="width:100%;justify-content:center;">تطبيق الخصم الجماعي</button>
+        </div>
+      </div>
+
+      <h3 style="font-size:1rem;margin-bottom:8px;">🔑 موزّع أكواد التفعيل الفردية</h3>
+      <div class="form-row">
+        <select id="vaultProductSelect" class="input"></select>
+        <input type="text" id="vaultNewKeysInput" class="input" placeholder="أدخل أكواد مفصولة بفاصلة" />
+      </div>
+      <button type="button" id="saveVaultKeysBtn" class="btn btn-emerald" style="margin-bottom:10px;">حفظ الأكواد</button>
+      <div id="vaultKeysList" style="margin-bottom:16px;"></div>
+
+      <h3 style="font-size:1rem;margin-bottom:8px;">🛒 السلات المتروكة</h3>
+      <div id="adminAbandonedList" style="margin-bottom:16px;"></div>
+
+      <h3 style="font-size:1rem;margin-bottom:8px;">📜 سجل نشاط المطور (Audit Log)</h3>
+      <div id="adminAuditLogList"></div>
+    `;
+    settingsTab.appendChild(box);
+  }
+
+  document.querySelectorAll("[data-season]").forEach(btn => {
+    btn.onclick = () => {
+      const s = btn.getAttribute("data-season");
+      document.documentElement.setAttribute("data-accent", s);
+      localStorage.setItem("amh_accent", s);
+      logAdminAudit(`تغيير القالب الموسمي إلى: ${s}`);
+      showToast("تم تطبيق القالب الموسمي");
+    };
+  });
+
+  document.getElementById("applyBulkDiscountBtn")?.addEventListener("click", async () => {
+    const pct = Number(document.getElementById("bulkDiscountPct").value);
+    if (!pct || pct < 1 || pct > 70) return alert("أدخل نسبة بين 1 و 70.");
+    for (const p of state.products) {
+      const oldP = p.oldPrice || p.price;
+      const newP = Math.max(1, Math.round(oldP * (1 - pct / 100)));
+      await updateDoc(doc(db, "products", p.id), { oldPrice: oldP, price: newP }).catch(() => {});
+    }
+    logAdminAudit(`تطبيق خصم جماعي ${pct}% على المنتجات`);
+    showToast(`تم تطبيق خصم ${pct}%`);
+  });
+
+  document.getElementById("vaultProductSelect")?.addEventListener("change", renderVaultKeysList);
+  document.getElementById("saveVaultKeysBtn")?.addEventListener("click", async () => {
+    const pid = document.getElementById("vaultProductSelect").value;
+    const raw = document.getElementById("vaultNewKeysInput").value.trim();
+    if (!pid || !raw) return alert("اختر المنتج وأدخل الأكواد.");
+    const prod = state.products.find(p => p.id === pid);
+    const existing = prod?.licenseKeys || [];
+    const added = raw.split(",").map(s => s.trim()).filter(Boolean).map(code => ({ code, used: false }));
+    await updateDoc(doc(db, "products", pid), { licenseKeys: [...existing, ...added] });
+    document.getElementById("vaultNewKeysInput").value = "";
+    logAdminAudit(`إضافة ${added.length} كود تفعيل للمنتج: ${prod?.title || pid}`);
+    showToast("تم حفظ أكواد التفعيل");
+  });
+
+  // Subscribe to abandoned carts
+  onSnapshot(query(collection(db, "abandoned_carts"), orderBy("updatedAt", "desc")), (snap) => {
+    abandonedCarts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderAbandonedCarts();
+  }, () => {});
+
+  // Enhance admin orders rows with receipt thumbnail & auto license key assignment
+  const origRenderOrders = renderAdminOrders;
+  window.__origRenderOrders = origRenderOrders;
+  const enhanceOrdersView = () => {
+    const el = document.getElementById("adminOrdersList");
+    if (!el) return;
+    el.querySelectorAll(".order-row").forEach((row, idx) => {
+      const o = state.orders.filter(x => activeOrderFilter === "الكل" || x.status === activeOrderFilter)[idx];
+      if (!o || row.dataset.p3Enhanced) return;
+      row.dataset.p3Enhanced = "1";
+      if (o.receiptImage) {
+        const img = document.createElement("img");
+        img.src = o.receiptImage;
+        img.className = "receipt-thumb";
+        img.alt = "إيصال العميل";
+        row.prepend(img);
+      }
+      const approveBtn = row.querySelector(".approve-btn");
+      const inp = row.querySelector(".delivery-input");
+      if (approveBtn && inp) {
+        approveBtn.onclick = async () => {
+          let linkVal = inp.value.trim();
+          const matchedProd = state.products.find(p => p.title === o.productName);
+          if (!linkVal && matchedProd?.licenseKeys?.length) {
+            const freeIdx = matchedProd.licenseKeys.findIndex(k => !k.used);
+            if (freeIdx !== -1) {
+              const updatedKeys = [...matchedProd.licenseKeys];
+              const code = updatedKeys[freeIdx].code;
+              updatedKeys[freeIdx] = { ...updatedKeys[freeIdx], used: true };
+              await updateDoc(doc(db, "products", matchedProd.id), { licenseKeys: updatedKeys });
+              linkVal = `KEY:${code}`;
+            }
+          }
+          await updateDoc(doc(db, "orders", o.id), { status: "مكتمل", deliveryLink: linkVal });
+          logAdminAudit(`اعتماد طلب ${o.productName} للعميل ${o.userEmail}`);
+          showToast("تم اعتماد الطلب وحفظ التسليم");
+        };
+      }
+    });
+  };
+  const mo = new MutationObserver(enhanceOrdersView);
+  const ordListEl = document.getElementById("adminOrdersList");
+  if (ordListEl) mo.observe(ordListEl, { childList: true });
 }

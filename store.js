@@ -540,6 +540,7 @@ export function initStoreListeners() {
       switchView("store");
     }
     emitStateChange();
+    window.dispatchEvent(new Event("amh:auth-changed"));
   });
 
   // Firestore Subscriptions
@@ -574,11 +575,13 @@ export function initStoreListeners() {
     state.reviews = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderReviews();
     emitStateChange();
+    window.dispatchEvent(new Event("amh:auth-changed"));
   });
 
   onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), (snap) => {
     state.orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     window.AMH_CART?.renderMyOrders();
     emitStateChange();
+    window.dispatchEvent(new Event("amh:auth-changed"));
   });
 }

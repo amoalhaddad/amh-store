@@ -772,3 +772,133 @@
     @media (max-width: 880px) {
       .hero-grid, .admin-grid { grid-template-columns: 1fr; }
     }
+
+    /* V14: Growth Module Styles */
+    .growth-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      margin-bottom: 34px;
+    }
+    .growth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow);
+    }
+    .growth-card h3 { font-size: 1.12rem; font-weight: 900; color: var(--gold); }
+    .growth-card p { font-size: 0.88rem; color: var(--muted); }
+    .points-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+    .wheel-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 0;
+    }
+    .wheel-canvas {
+      width: 250px;
+      height: 250px;
+      border-radius: 50%;
+      border: 5px solid var(--gold);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+      transition: transform 3.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .poll-option {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .poll-bar-bg {
+      height: 7px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .poll-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--gold), var(--emerald));
+      transition: width 0.3s ease;
+    }
+    .ref-box {
+      background: var(--surface-2);
+      border: 1px dashed var(--gold);
+      border-radius: 14px;
+      padding: 12px;
+      font-size: 0.84rem;
+      word-break: break-all;
+    }
+    .vip-tag {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #070b14;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 900;
+      margin-right: 6px;
+    }
+
+    /* V15: Phase 3 Automation & Store Health Styles */
+    .health-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .health-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .health-card strong { display: block; font-size: 1.25rem; color: var(--gold); }
+    .health-card.ok strong { color: var(--emerald); }
+    .health-card.warn strong { color: var(--danger); }
+    .key-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      margin: 3px;
+    }
+    .key-pill.used { opacity: 0.55; text-decoration: line-through; }
+    .receipt-thumb {
+      width: 68px;
+      height: 52px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .season-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }

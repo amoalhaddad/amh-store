@@ -167,6 +167,41 @@
       <button id="openCustomReqBtn" class="btn btn-gold">إرسال طلب منتج خاص</button>
     </section>
 
+    <section class="growth-grid" id="growthSection">
+      <div class="growth-card">
+        <h3>🎡 عجلة الحظ التفاعلية</h3>
+        <p>جرّب حظك مرة واحدة للحصول على خصم فوري أو نقاط إضافية.</p>
+        <div class="wheel-wrap">
+          <canvas id="wheelCanvas" class="wheel-canvas" width="250" height="250"></canvas>
+          <button type="button" id="spinWheelBtn" class="btn btn-gold" style="width:100%;justify-content:center;">أدر العجلة الآن</button>
+          <div id="wheelResultText" style="font-size:0.86rem;color:var(--muted);text-align:center;"></div>
+        </div>
+      </div>
+
+      <div class="growth-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;">💎 النقاط والإحالة</h3>
+          <span class="points-badge" id="loyaltyPointsBadge">0 نقطة</span>
+        </div>
+        <p id="loyaltyTierLabel">سجّل دخولك لحفظ نقاطك ورابط إحالتك</p>
+        <div class="ref-box" id="referralLinkBox">سجّل دخولك للحصول على رابط الإحالة الخاص بك.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="copyReferralBtn" class="btn" style="flex:1;justify-content:center;">📋 نسخ الرابط</button>
+          <button type="button" id="redeemPointsBtn" class="btn btn-emerald" style="flex:1;justify-content:center;" disabled>استبدال 50 نقطة (خصم 10%)</button>
+        </div>
+        <small id="referralCountLabel" style="color:var(--muted);font-weight:700;">إحالات مسجلة: 0</small>
+      </div>
+
+      <div class="growth-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;">🗳️ صوّت للمنتج القادم</h3>
+          <small id="pollTotalVotes" style="color:var(--muted);font-weight:700;">إجمالي الأصوات: 0</small>
+        </div>
+        <p>شاركنا رأيك في المنتج القادم الذي نطلقه في المتجر.</p>
+        <div id="pollOptionsList"></div>
+      </div>
+    </section>
+
     <section class="section-card" id="reviewsSection">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
@@ -599,11 +634,14 @@
     <script type="module">
     import { initStoreListeners, onStateChange } from "./store.js";
     import { initCartListeners } from "./cart.js";
-    import { initAdminListeners, renderAdminList, renderAdminOrders, renderAdminReviews, updateAdminKPIs } from "./admin.js";
+    import { initAdminListeners, initPhase3Admin, renderAdminList, renderAdminOrders, renderAdminReviews, updateAdminKPIs } from "./admin.js";
+    import { initGrowthModule } from "./growth.js";
 
     initStoreListeners();
     initCartListeners();
     initAdminListeners();
+    initPhase3Admin();
+    initGrowthModule();
 
     onStateChange(() => {
       renderAdminList();
