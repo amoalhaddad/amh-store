@@ -16,7 +16,12 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="متجر AMH" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
 
@@ -47,6 +52,11 @@
         </nav>
 
         <div class="header-actions">
+          <button type="button" id="installPwaBtn" class="btn btn-sm btn-ghost install-pwa-btn" title="تثبيت التطبيق">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="btn-label-hide-sm">تثبيت</span>
+          </button>
+
           <button type="button" id="themeToggle" class="btn btn-icon btn-ghost" title="تبديل المظهر" aria-label="تبديل المظهر">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
@@ -239,6 +249,14 @@
           <span class="nav-counter" id="admNavPending">0</span>
         </button>
 
+        <button type="button" class="admin-nav-btn" data-adm-nav="customers">
+          <span class="nav-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            العملاء
+          </span>
+          <span class="nav-counter" id="admNavCustomers">0</span>
+        </button>
+
         <button type="button" class="admin-nav-btn" data-adm-nav="carts">
           <span class="nav-left">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
@@ -305,9 +323,9 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         الطلبات
       </button>
-      <button type="button" class="mob-nav-btn" data-adm-nav="reviews">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        التقييمات
+      <button type="button" class="mob-nav-btn" data-adm-nav="customers">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+        العملاء
       </button>
       <button type="button" class="mob-nav-btn" data-adm-nav="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -318,38 +336,151 @@
 
   <!-- ===================== النوافذ المشتركة ===================== -->
 
-  <!-- نافذة تسجيل الدخول -->
+  <!-- نافذة تسجيل الدخول وإنشاء الحساب والتوثيق -->
   <div id="authModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
-    <div class="modal modal-sm">
+    <div class="modal" style="max-width:430px;">
       <div class="modal-head">
         <h3 id="authModalTitle">حسابك في المتجر</h3>
         <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="authModal" aria-label="إغلاق">✕</button>
       </div>
-      <div class="segmented">
-        <button type="button" id="tabLogin" class="active">تسجيل الدخول</button>
-        <button type="button" id="tabRegister">حساب جديد</button>
+
+      <div id="authStep1">
+        <div class="segmented">
+          <button type="button" id="tabLogin" class="active">تسجيل الدخول</button>
+          <button type="button" id="tabRegister">حساب جديد</button>
+        </div>
+
+        <button type="button" id="googleSignInBtn" class="btn btn-google">
+          <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.6 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>
+          <span>المتابعة بحساب Google</span>
+        </button>
+
+        <div class="auth-divider">أو بالبريد الإلكتروني</div>
+
+        <form id="authForm" novalidate>
+          <div id="registerExtraFields" class="hidden">
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="authFirstName">الاسم الأول *</label>
+                <input type="text" id="authFirstName" class="input" autocomplete="given-name" placeholder="مثال: عبدالله" />
+              </div>
+              <div class="field">
+                <label for="authLastName">الاسم الأخير *</label>
+                <input type="text" id="authLastName" class="input" autocomplete="family-name" placeholder="مثال: الحداد" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="authWhatsapp">
+                <span>رقم الواتساب</span>
+                <span class="field-hint">اختياري للتواصل السريع</span>
+              </label>
+              <input type="tel" id="authWhatsapp" class="input" style="direction:ltr;text-align:left;" placeholder="05XXXXXXXX" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="authEmail">البريد الإلكتروني</label>
+            <input type="email" id="authEmail" class="input" autocomplete="email" placeholder="name@example.com" />
+          </div>
+          <div class="field">
+            <label for="authPassword">
+              <span>كلمة المرور</span>
+              <button type="button" id="togglePassVisBtn" class="btn-link" style="font-size:0.75rem;">إظهار</button>
+            </label>
+            <input type="password" id="authPassword" class="input" autocomplete="current-password" placeholder="••••••••" />
+            <div id="pwMeterWrap" class="pw-meter hidden">
+              <div class="pw-meter-track"><div id="pwMeterFill" class="pw-meter-fill"></div></div>
+              <span id="pwMeterText" class="pw-meter-text">قوة كلمة المرور</span>
+            </div>
+          </div>
+          <div id="forgotPassRow" style="display:flex;justify-content:flex-end;">
+            <button type="button" id="forgotPassBtn" class="btn-link">نسيت كلمة المرور؟</button>
+          </div>
+          <div id="authError" class="form-error hidden"></div>
+          <div class="modal-footer">
+            <button type="submit" id="authSubmitBtn" class="btn btn-primary" style="flex:1;">دخول</button>
+            <button type="button" class="btn" data-close="authModal">إلغاء</button>
+          </div>
+        </form>
       </div>
-      <form id="authForm" novalidate>
-        <div class="field">
-          <label for="authEmail">البريد الإلكتروني</label>
-          <input type="email" id="authEmail" class="input" autocomplete="email" placeholder="name@example.com" />
+
+      <div id="authStep2" class="verify-step-box hidden">
+        <div class="verify-icon-wrap">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        </div>
+        <h4 id="verifyStepTitle">وثّق بريدك الإلكتروني</h4>
+        <p id="verifyStepDesc">أرسلنا رسالة التوثيق إلى بريدك الإلكتروني.</p>
+
+        <div id="otpModeWrap" class="hidden">
+          <div class="otp-inputs" id="otpInputsWrap">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="رقم 1" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="رقم 2" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="رقم 3" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="رقم 4" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="رقم 5" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="رقم 6" />
+          </div>
+          <div id="otpError" class="form-error hidden" style="margin-bottom:12px;"></div>
+          <button type="button" id="verifyOtpBtn" class="btn btn-primary btn-lg" style="width:100%;">تأكيد الرمز وتفعيل الحساب</button>
+        </div>
+
+        <div id="linkModeWrap" class="hidden">
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" id="verifyStepCheckBtn" class="btn btn-primary btn-lg" style="width:100%;">فتحت الرابط — تفعيل الآن</button>
+            <a href="https://mail.google.com" target="_blank" rel="noopener noreferrer" class="btn" style="width:100%;">فتح البريد الإلكتروني</a>
+          </div>
+        </div>
+
+        <div style="margin-top:14px;display:flex;justify-content:center;gap:14px;align-items:center;font-size:0.82rem;">
+          <button type="button" id="verifyStepResendBtn" class="btn-link">إعادة الإرسال</button>
+          <span style="color:var(--border-strong);">•</span>
+          <button type="button" class="btn-link" style="color:var(--ink-muted);" data-close="authModal">لاحقاً</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة حسابي -->
+  <div id="accountModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="حسابي">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>حسابي</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="accountModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="profile-header-card">
+        <div class="avatar-circle" id="accAvatarInitials">AM</div>
+        <div style="min-width:0;flex:1;">
+          <strong id="accFullName" style="display:block;font-size:0.96rem;">—</strong>
+          <div id="accEmail" style="font-size:0.78rem;color:var(--ink-muted);direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;">—</div>
+          <div id="accStatusBadge" style="margin-top:4px;"></div>
+        </div>
+      </div>
+
+      <form id="accountProfileForm">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="accFirstName">الاسم الأول</label>
+            <input type="text" id="accFirstName" class="input" required />
+          </div>
+          <div class="field">
+            <label for="accLastName">الاسم الأخير</label>
+            <input type="text" id="accLastName" class="input" required />
+          </div>
         </div>
         <div class="field">
-          <label for="authPassword">
-            <span>كلمة المرور</span>
-            <button type="button" id="togglePassVisBtn" class="btn-link" style="font-size:0.75rem;">إظهار</button>
-          </label>
-          <input type="password" id="authPassword" class="input" autocomplete="current-password" placeholder="••••••••" />
+          <label for="accWhatsapp">رقم الواتساب (اختياري)</label>
+          <input type="tel" id="accWhatsapp" class="input" style="direction:ltr;text-align:left;" placeholder="05XXXXXXXX" />
         </div>
-        <div style="display:flex;justify-content:flex-end;">
-          <button type="button" id="forgotPassBtn" class="btn-link">نسيت كلمة المرور؟</button>
-        </div>
-        <div id="authError" class="form-error hidden"></div>
-        <div class="modal-footer">
-          <button type="submit" id="authSubmitBtn" class="btn btn-primary" style="flex:1;">دخول</button>
-          <button type="button" class="btn" data-close="authModal">إلغاء</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+          <button type="submit" id="saveAccountBtn" class="btn btn-primary" style="flex:1;">حفظ التغييرات</button>
+          <button type="button" id="accOpenOrdersBtn" class="btn">طلباتي ومكتبتي</button>
         </div>
       </form>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <button type="button" id="accVerifyNowBtn" class="btn btn-sm hidden" style="color:var(--warning);border-color:var(--warning);">توثيق البريد الآن</button>
+        <button type="button" id="accSignOutBtn" class="btn btn-sm btn-danger-soft" style="margin-right:auto;">تسجيل الخروج</button>
+      </div>
     </div>
   </div>
 
@@ -550,6 +681,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=21"></script>
+  <script type="module" src="./store.js?v=22"></script>
 </body>
 </html>

@@ -1,0 +1,20 @@
+{
+  "name": "متجر AMH | المنتجات الرقمية",
+  "short_name": "متجر AMH",
+  "description": "ملخصات تفاعلية، اختبارات ذكية، وألعاب رقمية جاهزة للتشغيل الفوري.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f7f9",
+  "theme_color": "#0f172a",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Ctext x='256' y='305' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='175' fill='%23ffffff'%3EAMH%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

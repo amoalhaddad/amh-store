@@ -1701,3 +1701,159 @@ button, input, select, textarea { font-family: inherit; }
   .footer-inner { flex-direction: column; align-items: center; text-align: center; }
   .modal { padding: 18px; }
 }
+
+
+/* =====================================================================
+   V22: تسجيل الحساب المطور، Google، كود التفعيل، الحساب، والباقات
+   ===================================================================== */
+.btn-google {
+  width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  font-weight: 600;
+  gap: 10px;
+}
+.btn-google:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--ink-muted);
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.pw-meter { margin-top: 6px; }
+.pw-meter-track {
+  height: 4px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+.pw-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--danger);
+  border-radius: var(--radius-pill);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.pw-meter-text {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  margin-top: 4px;
+  display: block;
+}
+.verify-step-box { text-align: center; padding: 8px 0 4px; }
+.verify-icon-wrap {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+}
+.verify-step-box h4 { font-size: 1.06rem; font-weight: 700; margin-bottom: 6px; }
+.verify-step-box p { font-size: 0.85rem; color: var(--ink-secondary); line-height: 1.65; margin-bottom: 16px; }
+.otp-inputs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  direction: ltr;
+  margin: 16px 0 18px;
+}
+.otp-digit {
+  width: 44px;
+  height: 50px;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.otp-digit:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.profile-header-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 16px;
+}
+.avatar-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-ink);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+.bundle-box {
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.bundle-box h4 { font-size: 0.86rem; font-weight: 700; margin-bottom: 8px; color: var(--ink); }
+.bundle-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  border-bottom: 1px dashed var(--border);
+}
+.bundle-item-row:last-child { border-bottom: none; }
+.bundle-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-top: 8px;
+}
+.bundle-pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+.bundle-pick-row input { accent-color: var(--primary); width: 16px; height: 16px; }
+.install-pwa-btn { display: none; }
+.install-pwa-btn.is-ready { display: inline-flex; }
+@media (max-width: 480px) {
+  .otp-digit { width: 38px; height: 46px; font-size: 1.1rem; }
+}

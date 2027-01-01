@@ -1,24 +1,28 @@
 import {
   db,
   auth,
+  googleProvider,
   collection,
   addDoc,
   updateDoc,
   doc,
   setDoc,
+  getDoc,
   onSnapshot,
   query,
   orderBy,
   increment,
+  signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updateProfile,
   signOut,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=21";
+} from "./firebase-config.js?v=22";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -55,15 +59,18 @@ export const state = {
   productsLoaded: false,
   reviews: [],
   orders: [],
+  customers: [],
   abandonedCarts: [],
   settings: { ...DEFAULT_SETTINGS },
   wishlist: [],
   cart: loadJson("amh_cart", []),
   currentUser: null,
+  userProfile: null,
   activeCategory: "الكل",
   sortMode: "featured",
   searchQuery: "",
   authMode: "login",
+  verifyMode: "link",
   reviewRating: 5,
   deepLinkProductId: new URLSearchParams(window.location.search).get("product") || "",
   firestoreStatus: {
@@ -79,6 +86,11 @@ let adminModule = null;
 let adminInitPromise = null;
 let adminSubscribers = [];
 let abandonedUnsub = null;
+let customersUnsub = null;
+let profileUnsub = null;
+let resendCooldown = 0;
+let resendTimer = null;
+let deferredPwaPrompt = null;
 let prefillOrderData = null;
 let confirmResolver = null;
 
@@ -158,6 +170,57 @@ export function tgLink(text = "") {
 export function isAdminUser(user = state.currentUser) {
   return Boolean(user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
 }
+export function isUserVerified() {
+  if (!state.currentUser) return false;
+  if (isAdminUser()) return true;
+  if (state.currentUser.emailVerified) return true;
+  if (state.userProfile && state.userProfile.otpVerified === true) return true;
+  return false;
+}
+
+export function getCustomerDisplayName() {
+  if (state.userProfile) {
+    const full = `${state.userProfile.firstName || ""} ${state.userProfile.lastName || ""}`.trim();
+    if (full) return full;
+  }
+  if (state.currentUser?.displayName) return state.currentUser.displayName;
+  if (state.currentUser?.email) return state.currentUser.email.split("@")[0];
+  return "عميل";
+}
+
+export function getCustomerFirstName() {
+  if (state.userProfile?.firstName) return state.userProfile.firstName;
+  const full = getCustomerDisplayName();
+  return full.split(/\s+/)[0] || "حسابي";
+}
+
+export async function sendBrandedEmail(payload) {
+  try {
+    const resp = await fetch("/api/send-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storeName: state.settings.storeName || DEFAULT_SETTINGS.storeName,
+        ...payload
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { ok: resp.ok, status: resp.status, data };
+  } catch {
+    return { ok: false, status: 0, data: {} };
+  }
+}
+
+export async function notifyTelegram(text) {
+  try {
+    await fetch("/api/notify-telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+  } catch {}
+}
+
 
 export function getProductGallery(p) {
   const out = [];
@@ -325,7 +388,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=21")
+    adminInitPromise = import("./admin.js?v=22")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -526,7 +589,7 @@ export function renderStore() {
             ? `<img src="${esc(img)}" alt="${esc(p.title)}" loading="lazy" />`
             : `<div class="media-placeholder"><strong>AMH</strong><span>${esc(p.category || "منتج رقمي")}</span></div>`}
           <div class="media-badges">
-            <div>${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ""}</div>
+            <div>${(p.badge || (p.isBundle && Array.isArray(p.bundleItemIds) && p.bundleItemIds.length ? `باقة (${p.bundleItemIds.length} منتجات)` : "")) ? `<span class="badge">${esc(p.badge || `باقة (${p.bundleItemIds.length} منتجات)`)}</span>` : ""}</div>
             <div>${disc ? `<span class="badge is-discount">-${disc}%</span>` : ""}</div>
           </div>
         </div>
@@ -610,6 +673,7 @@ export function openProductModal(p) {
   const oldPrice = Number(p.oldPrice) || 0;
   const demoUrl = safeUrl(p.demoUrl, false);
   const pRevs = state.reviews.filter((r) => r.productId === p.id);
+  const bundleProducts = p.isBundle && Array.isArray(p.bundleItemIds) ? p.bundleItemIds.map((id) => state.products.find((x) => x.id === id)).filter(Boolean) : [];
 
   const specs = [];
   if (p.fileFormat) specs.push({ label: "الصيغة", value: p.fileFormat });
@@ -644,6 +708,13 @@ export function openProductModal(p) {
 
       <h2 style="font-size:1.3rem;font-weight:700;margin-bottom:8px;">${esc(p.title)}</h2>
       <p style="font-size:0.9rem;color:var(--ink-secondary);white-space:pre-line;line-height:1.7;">${esc(p.fullDescription || p.description || "")}</p>
+
+      ${bundleProducts.length ? `
+        <div class="bundle-box">
+          <h4>محتويات الباقة (${bundleProducts.length} منتجات)</h4>
+          ${bundleProducts.map((bp) => `<div class="bundle-item-row"><span>✓ ${esc(bp.title)}</span><span style="color:var(--ink-muted);font-size:0.78rem;">قيمته ${fmtPrice(bp.price)}</span></div>`).join("")}
+        </div>
+      ` : ""}
 
       <div class="specs-row">
         ${specs.map((sp) => `<span class="spec-chip">${esc(sp.label)}: <strong>${esc(sp.value)}</strong></span>`).join("")}
@@ -1025,24 +1096,252 @@ export function renderMyOrders() {
    ===================================================================== */
 export function requireVerifiedUser() {
   if (!state.currentUser) {
-    openModal("authModal");
+    openAuthModal("login");
     showToast("سجّل دخولك أولاً للمتابعة", "info");
     return false;
   }
-  if (!state.currentUser.emailVerified && !isAdminUser()) {
-    showToast("يرجى تأكيد بريدك الإلكتروني أولاً عبر الرابط المرسل إليك", "error");
+  if (!isUserVerified()) {
+    openVerifyStep();
     return false;
   }
   return true;
 }
 
+function openAuthModal(mode = "login") {
+  $("authStep1")?.classList.remove("hidden");
+  $("authStep2")?.classList.add("hidden");
+  setAuthMode(mode);
+  openModal("authModal");
+}
+
 function setAuthMode(mode) {
   state.authMode = mode;
-  $("tabLogin")?.classList.toggle("active", mode === "login");
-  $("tabRegister")?.classList.toggle("active", mode === "register");
-  if ($("authSubmitBtn")) $("authSubmitBtn").textContent = mode === "login" ? "دخول" : "إنشاء حساب";
-  if ($("authPassword")) $("authPassword").autocomplete = mode === "login" ? "current-password" : "new-password";
+  const isReg = mode === "register";
+  $("tabLogin")?.classList.toggle("active", !isReg);
+  $("tabRegister")?.classList.toggle("active", isReg);
+  $("registerExtraFields")?.classList.toggle("hidden", !isReg);
+  $("pwMeterWrap")?.classList.toggle("hidden", !isReg);
+  $("forgotPassRow")?.classList.toggle("hidden", isReg);
+  if ($("authSubmitBtn")) $("authSubmitBtn").textContent = isReg ? "إنشاء الحساب والمتابعة" : "دخول";
+  if ($("authPassword")) $("authPassword").autocomplete = isReg ? "new-password" : "current-password";
   $("authError")?.classList.add("hidden");
+}
+
+function updatePasswordStrength(pw) {
+  const fill = $("pwMeterFill");
+  const text = $("pwMeterText");
+  if (!fill || !text) return;
+  if (!pw) { fill.style.width = "0%"; text.textContent = "استخدم 6 أحرف على الأقل"; return; }
+  let score = 0;
+  if (pw.length >= 6) score += 1;
+  if (pw.length >= 9) score += 1;
+  if (/[A-Z]/.test(pw) || /[0-9]/.test(pw)) score += 1;
+  if (/[^a-zA-Z0-9]/.test(pw)) score += 1;
+  if (score <= 1) { fill.style.width = "28%"; fill.style.background = "var(--danger)"; text.textContent = "ضعيفة — أضف أرقاماً أو أحرفاً إضافية"; }
+  else if (score === 2) { fill.style.width = "60%"; fill.style.background = "var(--warning)"; text.textContent = "متوسطة — جيدة للاستخدام"; }
+  else { fill.style.width = "100%"; fill.style.background = "var(--success)"; text.textContent = "قوية وممتازة"; }
+}
+
+function startResendCooldown(seconds = 60) {
+  resendCooldown = seconds;
+  const btn = $("verifyStepResendBtn");
+  if (resendTimer) clearInterval(resendTimer);
+  const tick = () => {
+    if (!btn) return;
+    if (resendCooldown <= 0) {
+      btn.disabled = false;
+      btn.textContent = "إعادة الإرسال";
+      clearInterval(resendTimer);
+      resendTimer = null;
+    } else {
+      btn.disabled = true;
+      btn.textContent = `إعادة الإرسال (${resendCooldown}ث)`;
+      resendCooldown -= 1;
+    }
+  };
+  tick();
+  resendTimer = setInterval(tick, 1000);
+}
+
+async function startEmailVerificationFlow(user, fullName = "") {
+  if (!user) return;
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const res = await sendBrandedEmail({ type: "otp", to: user.email, name: fullName || getCustomerDisplayName(), code });
+  if (res.ok) {
+    try {
+      await setDoc(doc(db, "users", user.uid), { otpCode: code, otpExpiresAt: Date.now() + 15 * 60 * 1000, updatedAt: Date.now() }, { merge: true });
+    } catch {}
+    state.verifyMode = "otp";
+    openVerifyStep("otp");
+    startResendCooldown(60);
+    return;
+  }
+  state.verifyMode = "link";
+  try { await sendEmailVerification(user); } catch {}
+  openVerifyStep("link");
+  startResendCooldown(60);
+}
+
+function openVerifyStep(forcedMode = null) {
+  const mode = forcedMode || state.verifyMode || "link";
+  state.verifyMode = mode;
+  $("authStep1")?.classList.add("hidden");
+  $("authStep2")?.classList.remove("hidden");
+  const email = state.currentUser?.email || "";
+  if (mode === "otp") {
+    if ($("verifyStepTitle")) $("verifyStepTitle").textContent = "أدخل رمز التوثيق";
+    if ($("verifyStepDesc")) $("verifyStepDesc").innerHTML = `أرسلنا رمز تحقق من 6 أرقام إلى <strong style="direction:ltr;display:inline-block;">${esc(email)}</strong>`;
+    $("otpModeWrap")?.classList.remove("hidden");
+    $("linkModeWrap")?.classList.add("hidden");
+    $("otpInputsWrap")?.querySelectorAll(".otp-digit").forEach((inp) => { inp.value = ""; });
+    $("otpError")?.classList.add("hidden");
+    openModal("authModal");
+    setTimeout(() => $("otpInputsWrap")?.querySelector(".otp-digit")?.focus(), 80);
+  } else {
+    if ($("verifyStepTitle")) $("verifyStepTitle").textContent = "وثّق بريدك الإلكتروني";
+    if ($("verifyStepDesc")) $("verifyStepDesc").innerHTML = `أرسلنا رسالة تفعيل إلى <strong style="direction:ltr;display:inline-block;">${esc(email)}</strong>. افتح الرسالة واضغط على رابط التفعيل.`;
+    $("otpModeWrap")?.classList.add("hidden");
+    $("linkModeWrap")?.classList.remove("hidden");
+    openModal("authModal");
+  }
+}
+
+async function handleVerifyOtpSubmit() {
+  if (!state.currentUser) return;
+  const digits = Array.from($("otpInputsWrap")?.querySelectorAll(".otp-digit") || []).map((i) => i.value.trim()).join("");
+  const errEl = $("otpError");
+  errEl?.classList.add("hidden");
+  if (digits.length < 6) {
+    if (errEl) { errEl.textContent = "أدخل الرمز المكوّن من 6 أرقام بالكامل."; errEl.classList.remove("hidden"); }
+    return;
+  }
+  const btn = $("verifyOtpBtn");
+  btn.disabled = true;
+  btn.textContent = "جاري التحقق...";
+  try {
+    const snap = await getDoc(doc(db, "users", state.currentUser.uid));
+    const data = snap.exists() ? snap.data() : {};
+    if (!data.otpCode || String(data.otpCode) !== digits) {
+      if (errEl) { errEl.textContent = "رمز التحقق غير صحيح."; errEl.classList.remove("hidden"); }
+      return;
+    }
+    if (data.otpExpiresAt && Date.now() > Number(data.otpExpiresAt)) {
+      if (errEl) { errEl.textContent = "انتهت صلاحية الرمز، اضغط إعادة الإرسال."; errEl.classList.remove("hidden"); }
+      return;
+    }
+    await setDoc(doc(db, "users", state.currentUser.uid), { otpVerified: true, otpCode: "", otpExpiresAt: 0, verifiedAt: Date.now() }, { merge: true });
+    state.userProfile = { ...(state.userProfile || {}), otpVerified: true };
+    updateAuthHeaderUI();
+    closeModal("authModal");
+    showToast("تم توثيق حسابك بنجاح! أهلاً بك", "success");
+  } catch {
+    if (errEl) { errEl.textContent = "حدث خطأ أثناء التحقق."; errEl.classList.remove("hidden"); }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "تأكيد الرمز وتفعيل الحساب";
+  }
+}
+
+async function handleGoogleSignIn() {
+  const btn = $("googleSignInBtn");
+  const errBox = $("authError");
+  errBox?.classList.add("hidden");
+  if (btn) btn.disabled = true;
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const user = cred.user;
+    const parts = String(user.displayName || "").trim().split(/\s+/);
+    const firstName = parts[0] || (user.email || "").split("@")[0];
+    const lastName = parts.slice(1).join(" ") || "";
+    const userRef = doc(db, "users", user.uid);
+    const existing = await getDoc(userRef).catch(() => null);
+    const baseData = { uid: user.uid, email: user.email, otpVerified: true, provider: "google", lastLoginAt: Date.now() };
+    if (!existing || !existing.exists()) {
+      baseData.firstName = firstName;
+      baseData.lastName = lastName;
+      baseData.whatsapp = "";
+      baseData.createdAt = Date.now();
+    }
+    await setDoc(userRef, baseData, { merge: true });
+    closeModal("authModal");
+    showToast(`أهلاً بك يا ${firstName}!`, "success");
+  } catch (err) {
+    const code = err?.code || "";
+    if (code === "auth/popup-closed-by-user") return;
+    if (errBox) {
+      errBox.textContent = code === "auth/operation-not-allowed"
+        ? "تسجيل الدخول بحساب Google غير مفعّل في Firebase Authentication بعد."
+        : mapAuthError(err);
+      errBox.classList.remove("hidden");
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+export function openAccountModal() {
+  if (!state.currentUser) return openAuthModal("login");
+  const fullName = getCustomerDisplayName();
+  const initials = fullName.split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "AM";
+  const verified = isUserVerified();
+  if ($("accAvatarInitials")) $("accAvatarInitials").textContent = initials;
+  if ($("accFullName")) $("accFullName").textContent = fullName;
+  if ($("accEmail")) $("accEmail").textContent = state.currentUser.email;
+  if ($("accStatusBadge")) {
+    $("accStatusBadge").innerHTML = verified
+      ? `<span class="badge badge-success"><span class="status-dot"></span>حساب موثّق</span>`
+      : `<span class="badge badge-warning"><span class="status-dot"></span>بانتظار توثيق البريد</span>`;
+  }
+  const parts = fullName.split(/\s+/);
+  if ($("accFirstName")) $("accFirstName").value = state.userProfile?.firstName || parts[0] || "";
+  if ($("accLastName")) $("accLastName").value = state.userProfile?.lastName || parts.slice(1).join(" ") || "";
+  if ($("accWhatsapp")) $("accWhatsapp").value = state.userProfile?.whatsapp || "";
+  $("accVerifyNowBtn")?.classList.toggle("hidden", verified);
+  openModal("accountModal");
+}
+
+function updateAuthHeaderUI() {
+  const user = state.currentUser;
+  const authBtn = $("authBtn");
+  const adminBtn = $("adminBtn");
+  const verifyBanner = $("verifyBanner");
+  const admin = isAdminUser(user);
+  if (user) {
+    const verified = isUserVerified();
+    if (authBtn) {
+      authBtn.textContent = getCustomerFirstName();
+      authBtn.title = `${getCustomerDisplayName()} (${user.email})`;
+      authBtn.className = "btn";
+      authBtn.onclick = openAccountModal;
+    }
+    adminBtn?.classList.toggle("hidden", !admin);
+    verifyBanner?.classList.toggle("hidden", verified);
+  } else {
+    if (authBtn) {
+      authBtn.textContent = "دخول";
+      authBtn.title = "";
+      authBtn.className = "btn btn-primary";
+      authBtn.onclick = () => openAuthModal("login");
+    }
+    adminBtn?.classList.add("hidden");
+    verifyBanner?.classList.add("hidden");
+  }
+}
+
+function initPwa() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPwaPrompt = e;
+    $("installPwaBtn")?.classList.add("is-ready");
+  });
+  on("installPwaBtn", "click", async () => {
+    if (!deferredPwaPrompt) return;
+    deferredPwaPrompt.prompt();
+    try { await deferredPwaPrompt.userChoice; } catch {}
+    deferredPwaPrompt = null;
+    $("installPwaBtn")?.classList.remove("is-ready");
+  });
 }
 
 function mapAuthError(err) {
@@ -1178,8 +1477,12 @@ function bindGlobalEvents() {
         ? Number(prefillOrderData.amount) || 0
         : (Number(prodObj?.price) || 0);
 
+      const customerName = getCustomerDisplayName();
       await addDoc(collection(db, "orders"), {
+        userId: state.currentUser.uid,
         userEmail: state.currentUser.email,
+        customerName,
+        customerWhatsapp: state.userProfile?.whatsapp || "",
         productId: prodObj?.id || "",
         productName,
         amount,
@@ -1190,6 +1493,8 @@ function bindGlobalEvents() {
         status: "قيد المراجعة",
         createdAt: Date.now()
       });
+
+      notifyTelegram(`🧾 طلب جديد في ${state.settings.storeName}\nالعميل: ${customerName} (${state.currentUser.email})\nالمنتج: ${productName}\nالمبلغ: ${fmtPrice(amount)}\nالإيصال: ${receipt}`);
 
       // تنظيف السلة المتروكة إذا تم الطلب من السلة
       if (prefillOrderData) {
@@ -1244,14 +1549,17 @@ function bindGlobalEvents() {
     const btn = $("submitReviewBtn");
     btn.disabled = true;
     try {
+      const userName = getCustomerDisplayName();
       await addDoc(collection(db, "reviews"), {
         productId,
+        userName,
         productTitle: prod?.title || state.settings.storeName,
         rating: state.reviewRating,
         comment,
         userEmail: state.currentUser.email,
         createdAt: Date.now()
       });
+      notifyTelegram(`⭐ تقييم جديد (${state.reviewRating}/5) على ${prod?.title || "المتجر"}\nمن: ${userName}\nالتعليق: ${comment}`);
       $("reviewForm")?.reset();
       closeModal("reviewModal");
       showToast("شكراً لك! تم نشر تقييمك", "success");
@@ -1276,9 +1584,11 @@ function bindGlobalEvents() {
     closeModal("customReqModal");
   });
 
-  // المصادقة
+  // المصادقة المتقدمة
   on("tabLogin", "click", () => setAuthMode("login"));
   on("tabRegister", "click", () => setAuthMode("register"));
+  on("googleSignInBtn", "click", handleGoogleSignIn);
+  on("authPassword", "input", (e) => { if (state.authMode === "register") updatePasswordStrength(e.target.value); });
   on("togglePassVisBtn", "click", () => {
     const inp = $("authPassword");
     if (!inp) return;
@@ -1287,38 +1597,108 @@ function bindGlobalEvents() {
     $("togglePassVisBtn").textContent = show ? "إخفاء" : "إظهار";
   });
 
+  const otpInputs = Array.from($("otpInputsWrap")?.querySelectorAll(".otp-digit") || []);
+  otpInputs.forEach((inp, idx) => {
+    inp.addEventListener("input", () => {
+      inp.value = inp.value.replace(/\D/g, "").slice(-1);
+      if (inp.value && idx < otpInputs.length - 1) otpInputs[idx + 1].focus();
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace" && !inp.value && idx > 0) otpInputs[idx - 1].focus();
+      if (e.key === "Enter") handleVerifyOtpSubmit();
+    });
+    inp.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const pasted = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+      pasted.split("").forEach((ch, i) => { if (otpInputs[i]) otpInputs[i].value = ch; });
+      otpInputs[Math.min(pasted.length, otpInputs.length - 1)]?.focus();
+    });
+  });
+  on("verifyOtpBtn", "click", handleVerifyOtpSubmit);
+  on("verifyStepResendBtn", "click", () => {
+    if (!state.currentUser || resendCooldown > 0) return;
+    startEmailVerificationFlow(state.currentUser, getCustomerDisplayName());
+    showToast("تم إعادة إرسال رسالة التوثيق", "success");
+  });
+  on("verifyStepCheckBtn", "click", async () => {
+    if (!state.currentUser) return;
+    try {
+      await reload(state.currentUser);
+      updateAuthHeaderUI();
+      if (isUserVerified()) { closeModal("authModal"); showToast("تم تفعيل حسابك بنجاح!", "success"); }
+      else showToast("لم يتم التفعيل بعد — افتح الرابط في بريدك", "info");
+    } catch { showToast("تعذر تحديث الحالة", "error"); }
+  });
+
   on("authForm", "submit", async (e) => {
     e.preventDefault();
     const email = $("authEmail")?.value.trim() || "";
     const pass = $("authPassword")?.value || "";
     const errBox = $("authError");
     errBox?.classList.add("hidden");
+    const showErr = (m) => { if (errBox) { errBox.textContent = m; errBox.classList.remove("hidden"); } };
+    if (!email || !pass) return showErr("أدخل البريد الإلكتروني وكلمة المرور.");
 
-    if (!email || !pass) {
-      if (errBox) { errBox.textContent = "أدخل البريد الإلكتروني وكلمة المرور."; errBox.classList.remove("hidden"); }
+    if (state.authMode === "register") {
+      const firstName = $("authFirstName")?.value.trim() || "";
+      const lastName = $("authLastName")?.value.trim() || "";
+      const whatsapp = $("authWhatsapp")?.value.trim() || "";
+      if (!firstName || !lastName) return showErr("يرجى كتابة الاسم الأول والأخير.");
+      if (pass.length < 6) return showErr("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
+      const btn = $("authSubmitBtn");
+      btn.disabled = true; btn.textContent = "جاري إنشاء الحساب...";
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
+        const fullName = `${firstName} ${lastName}`.trim();
+        try { await updateProfile(cred.user, { displayName: fullName }); } catch {}
+        await setDoc(doc(db, "users", cred.user.uid), {
+          uid: cred.user.uid, firstName, lastName, whatsapp, email, provider: "password", otpVerified: false, createdAt: Date.now(), lastLoginAt: Date.now()
+        }, { merge: true });
+        $("authForm")?.reset();
+        updatePasswordStrength("");
+        await startEmailVerificationFlow(cred.user, fullName);
+      } catch (err) { showErr(mapAuthError(err)); }
+      finally { btn.disabled = false; btn.textContent = "إنشاء الحساب والمتابعة"; }
       return;
     }
+
     const btn = $("authSubmitBtn");
-    btn.disabled = true;
-    btn.textContent = "جاري التحقق...";
+    btn.disabled = true; btn.textContent = "جاري التحقق...";
     try {
-      if (state.authMode === "login") {
-        await signInWithEmailAndPassword(auth, email, pass);
-        showToast("أهلاً بعودتك!", "success");
-      } else {
-        const cred = await createUserWithEmailAndPassword(auth, email, pass);
-        try { await sendEmailVerification(cred.user); } catch {}
-        showToast("تم إنشاء حسابك! أرسلنا رابط تفعيل إلى بريدك", "success");
-      }
+      const cred = await signInWithEmailAndPassword(auth, email, pass);
+      setDoc(doc(db, "users", cred.user.uid), { uid: cred.user.uid, email: cred.user.email, lastLoginAt: Date.now() }, { merge: true }).catch(() => {});
       $("authForm")?.reset();
       closeModal("authModal");
-    } catch (err) {
-      console.error("Auth error:", err);
-      if (errBox) { errBox.textContent = mapAuthError(err); errBox.classList.remove("hidden"); }
-    } finally {
-      btn.disabled = false;
-      btn.textContent = state.authMode === "login" ? "دخول" : "إنشاء حساب";
-    }
+      showToast("أهلاً بعودتك!", "success");
+    } catch (err) { showErr(mapAuthError(err)); }
+    finally { btn.disabled = false; btn.textContent = "دخول"; }
+  });
+
+  // نافذة حسابي
+  on("accountProfileForm", "submit", async (e) => {
+    e.preventDefault();
+    if (!state.currentUser) return;
+    const firstName = $("accFirstName")?.value.trim() || "";
+    const lastName = $("accLastName")?.value.trim() || "";
+    const whatsapp = $("accWhatsapp")?.value.trim() || "";
+    if (!firstName || !lastName) return showToast("أدخل الاسم الأول والأخير", "error");
+    const btn = $("saveAccountBtn");
+    btn.disabled = true;
+    try {
+      const fullName = `${firstName} ${lastName}`.trim();
+      await setDoc(doc(db, "users", state.currentUser.uid), { uid: state.currentUser.uid, email: state.currentUser.email, firstName, lastName, whatsapp, updatedAt: Date.now() }, { merge: true });
+      try { await updateProfile(state.currentUser, { displayName: fullName }); } catch {}
+      showToast("تم حفظ بيانات حسابك", "success");
+      closeModal("accountModal");
+    } catch { showToast("تعذر حفظ البيانات", "error"); }
+    finally { btn.disabled = false; }
+  });
+  on("accOpenOrdersBtn", "click", () => { closeModal("accountModal"); openOrdersModal("list"); });
+  on("accVerifyNowBtn", "click", () => { closeModal("accountModal"); if (state.currentUser) startEmailVerificationFlow(state.currentUser, getCustomerDisplayName()); });
+  on("accSignOutBtn", "click", async () => {
+    closeModal("accountModal");
+    const ok = await confirmDialog({ title: "تسجيل الخروج", message: `هل تريد تسجيل الخروج من الحساب (${state.currentUser?.email || ""})؟`, okLabel: "خروج", danger: false });
+    if (ok) { await signOut(auth); showToast("تم تسجيل الخروج"); }
   });
 
   on("forgotPassBtn", "click", async () => {
@@ -1373,30 +1753,23 @@ function updateStarPickerUI() {
 function bindAuthAndFirestore() {
   onAuthStateChanged(auth, (user) => {
     state.currentUser = user;
-    const authBtn = $("authBtn");
-    const adminBtn = $("adminBtn");
-    const verifyBanner = $("verifyBanner");
+    if (profileUnsub) { profileUnsub(); profileUnsub = null; }
+    state.userProfile = null;
     const admin = isAdminUser(user);
 
     if (user) {
-      if (authBtn) {
-        authBtn.textContent = "خروج";
-        authBtn.title = user.email;
-        authBtn.onclick = async () => {
-          const ok = await confirmDialog({ title: "تسجيل الخروج", message: `هل تريد تسجيل الخروج من الحساب (${user.email})؟`, okLabel: "خروج", danger: false });
-          if (ok) {
-            await signOut(auth);
-            showToast("تم تسجيل الخروج");
-          }
-        };
-      }
-      adminBtn?.classList.toggle("hidden", !admin);
-      verifyBanner?.classList.toggle("hidden", user.emailVerified || admin);
+      profileUnsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
+        state.userProfile = snap.exists() ? snap.data() : null;
+        updateAuthHeaderUI();
+      }, () => {});
+
       if (!admin) {
         switchView("store");
         if (abandonedUnsub) { abandonedUnsub(); abandonedUnsub = null; }
+        if (customersUnsub) { customersUnsub(); customersUnsub = null; }
+        state.abandonedCarts = [];
+        state.customers = [];
       } else {
-        // تحميل اشتراك السلات المتروكة ولوحة الإدارة فقط للأدمن
         if (!abandonedUnsub) {
           abandonedUnsub = onSnapshot(query(collection(db, "abandoned_carts"), orderBy("updatedAt", "desc")), (snap) => {
             state.abandonedCarts = snap.docs
@@ -1405,24 +1778,23 @@ function bindAuthAndFirestore() {
             emitAdminUpdate("carts");
           }, () => {});
         }
+        if (!customersUnsub) {
+          customersUnsub = onSnapshot(collection(db, "users"), (snap) => {
+            state.customers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            emitAdminUpdate("customers");
+          }, () => {});
+        }
         ensureAdminLoaded();
       }
     } else {
-      if (authBtn) {
-        authBtn.textContent = "دخول";
-        authBtn.title = "";
-        authBtn.onclick = () => {
-          setAuthMode("login");
-          openModal("authModal");
-        };
-      }
-      adminBtn?.classList.add("hidden");
-      verifyBanner?.classList.add("hidden");
       if (abandonedUnsub) { abandonedUnsub(); abandonedUnsub = null; }
+      if (customersUnsub) { customersUnsub(); customersUnsub = null; }
       state.abandonedCarts = [];
+      state.customers = [];
       switchView("store");
     }
 
+    updateAuthHeaderUI();
     renderSettingsToStore();
     renderMyOrders();
     emitAdminUpdate("auth");
@@ -1490,6 +1862,7 @@ function bindAuthAndFirestore() {
 function init() {
   renderSettingsToStore();
   renderCart();
+  initPwa();
   try { bindGlobalEvents(); } catch (err) { console.error("bindGlobalEvents error:", err); }
   try { bindAuthAndFirestore(); } catch (err) { console.error("bindAuthAndFirestore error:", err); }
 }

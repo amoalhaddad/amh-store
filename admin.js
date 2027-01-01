@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=21";
+} from "./firebase-config.js?v=22";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -26,8 +26,9 @@ import {
   loadJson,
   saveJson,
   onAdminUpdate,
-  isAdminUser
-} from "./store.js?v=21";
+  isAdminUser,
+  sendBrandedEmail
+} from "./store.js?v=22";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -40,6 +41,8 @@ const adm = {
   prodStatusFilter: "all",
   selectedProdIds: new Set(),
   ordSearch: "",
+  custSearch: "",
+  draftBundleIds: [],
   ordStatusFilter: "الكل",
   revStarFilter: "all",
   draftGallery: [],
@@ -58,6 +61,7 @@ const SECTION_TITLES = {
   overview: "نظرة عامة",
   products: "المنتجات",
   orders: "الطلبات",
+  customers: "العملاء",
   carts: "السلات المتروكة",
   reviews: "التقييمات",
   settings: "الإعدادات والمطور"
@@ -172,6 +176,7 @@ function updateNavCounters() {
     $("admNavPending").classList.toggle("is-alert", pendingCnt > 0);
   }
   if ($("admNavCarts")) $("admNavCarts").textContent = String(state.abandonedCarts.length);
+  if ($("admNavCustomers")) $("admNavCustomers").textContent = String(buildCustomersList().length);
   if ($("admNavReviews")) $("admNavReviews").textContent = String(state.reviews.length);
 
   document.querySelectorAll("[data-adm-nav]").forEach((btn) => {
@@ -210,6 +215,7 @@ function renderCurrentSection() {
     return adm.editorOpen ? renderProductEditor(mount) : renderProductsList(mount);
   }
   if (adm.section === "orders") return renderOrdersSection(mount);
+  if (adm.section === "customers") return renderCustomersSection(mount);
   if (adm.section === "carts") return renderCartsSection(mount);
   if (adm.section === "reviews") return renderReviewsSection(mount);
   if (adm.section === "settings") return renderSettingsSection(mount);
@@ -604,6 +610,7 @@ function openProductEditor(p, asDuplicate = false) {
   adm.editingId = p && !asDuplicate ? p.id : "";
   adm.draftGallery = p ? [...getGallery(p)] : [];
   adm.draftKeys = p && !asDuplicate && Array.isArray(p.licenseKeys) ? p.licenseKeys.map((k) => ({ ...k })) : [];
+  adm.draftBundleIds = p && Array.isArray(p.bundleItemIds) ? [...p.bundleItemIds] : [];
   adm._editorInit = p ? {
     title: asDuplicate ? `${p.title} (نسخة)` : (p.title || ""),
     category: p.category || "",
@@ -618,13 +625,14 @@ function openProductEditor(p, asDuplicate = false) {
     fileFormat: p.fileFormat || "",
     compatibility: p.compatibility || "",
     deliveryNote: p.deliveryNote || "",
+    isBundle: Boolean(p.isBundle),
     pinned: Boolean(p.pinned),
     hidden: Boolean(p.hidden)
   } : {
     title: "", category: "", badge: "", price: "", oldPrice: "",
     description: "", fullDescription: "", paylink: "", demoUrl: "",
     defaultDeliveryLink: "", fileFormat: "", compatibility: "الجوال والآيباد والكمبيوتر",
-    deliveryNote: "تسليم رقمي فوري", pinned: false, hidden: false
+    deliveryNote: "تسليم رقمي فوري", isBundle: false, pinned: false, hidden: false
   };
   updateNavCounters();
   renderProductEditor($("adminSectionMount"));
@@ -746,6 +754,23 @@ function renderProductEditor(mount) {
             <div class="field">
               <label for="edDemoUrl">رابط نسخة تجريبية مجانية (اختياري)</label>
               <input type="url" id="edDemoUrl" class="input" value="${esc(d.demoUrl)}" placeholder="https://..." style="direction:ltr;text-align:left;" />
+            </div>
+          </div>
+
+          <!-- باقة منتجات (Bundle) -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>باقة منتجات (Bundle)</h2>
+                <p>اجمع عدة منتجات في عرض واحد ليظهر للعميل محتوى الباقة والتوفير</p>
+              </div>
+            </div>
+            <label class="switch-row">
+              <span class="switch-text"><strong>تفعيل كباقة تجمع عدة منتجات</strong><small>يُحسب السعر الأصلي المجمّع تلقائياً من المنتجات المختارة</small></span>
+              <span class="switch"><input type="checkbox" id="edIsBundle" ${d.isBundle ? "checked" : ""} /><span class="switch-track"></span></span>
+            </label>
+            <div id="edBundleWrap" class="${d.isBundle ? "" : "hidden"}">
+              <div id="edBundlePicker" class="bundle-picker"></div>
             </div>
           </div>
 
@@ -875,9 +900,46 @@ function renderProductEditor(mount) {
 
   on("proProductForm", "submit", saveEditorProduct);
 
+  on("edIsBundle", "change", (e) => {
+    $("edBundleWrap")?.classList.toggle("hidden", !e.target.checked);
+    renderEditorBundlePicker();
+  });
+
   renderEditorGallery();
   renderEditorKeys();
+  renderEditorBundlePicker();
   updateEditorPreview();
+}
+
+function renderEditorBundlePicker() {
+  const wrap = $("edBundlePicker");
+  if (!wrap) return;
+  const candidates = state.products.filter((p) => p.id !== adm.editingId && !p.isBundle);
+  if (!candidates.length) {
+    wrap.innerHTML = `<span style="font-size:0.8rem;color:var(--ink-muted);padding:6px;">أضف منتجات فردية أولاً لتتمكن من تجميعها في باقة.</span>`;
+    return;
+  }
+  wrap.innerHTML = candidates.map((p) => `
+    <label class="bundle-pick-row">
+      <span style="display:flex;align-items:center;gap:8px;">
+        <input type="checkbox" data-bundle-pick="${esc(p.id)}" ${adm.draftBundleIds.includes(p.id) ? "checked" : ""} />
+        <span>${esc(p.title)}</span>
+      </span>
+      <span style="color:var(--ink-muted);font-size:0.78rem;">${fmtPrice(p.price)}</span>
+    </label>
+  `).join("");
+  wrap.querySelectorAll("[data-bundle-pick]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const id = cb.getAttribute("data-bundle-pick");
+      if (cb.checked) { if (!adm.draftBundleIds.includes(id)) adm.draftBundleIds.push(id); }
+      else { adm.draftBundleIds = adm.draftBundleIds.filter((x) => x !== id); }
+      const sumOld = adm.draftBundleIds.reduce((s, pid) => {
+        const prod = state.products.find((x) => x.id === pid);
+        return s + (Number(prod?.price) || 0);
+      }, 0);
+      if (sumOld > 0 && $("edOldPrice")) { $("edOldPrice").value = String(sumOld); updateEditorPreview(); }
+    });
+  });
 }
 
 function renderEditorGallery() {
@@ -1026,6 +1088,8 @@ async function saveEditorProduct(e) {
     image: adm.draftGallery[0] || "",
     gallery: [...adm.draftGallery],
     licenseKeys: [...adm.draftKeys],
+    isBundle: Boolean($("edIsBundle")?.checked),
+    bundleItemIds: Boolean($("edIsBundle")?.checked) ? [...adm.draftBundleIds] : [],
     pinned: Boolean($("edPinned")?.checked),
     hidden: Boolean($("edHidden")?.checked)
   };
@@ -1327,7 +1391,15 @@ function renderOrdersSection(mount) {
       if (!o.amount && matched?.price) patch.amount = Number(matched.price);
       await updateDoc(doc(db, "orders", id), patch);
       logAudit(`اعتماد طلب «${o.productName}» (${o.userEmail})`);
-      showToast("تم اعتماد الطلب وإتاحته في مكتبة العميل", "success");
+      const mailRes = await sendBrandedEmail({
+        type: "delivery",
+        to: o.userEmail,
+        customerName: o.customerName || (o.userEmail || "").split("@")[0],
+        productName: o.productName,
+        receipt: o.receipt || "—",
+        deliveryLink: linkVal
+      });
+      showToast(mailRes.ok ? "تم اعتماد الطلب وإرسال إيميل التسليم للعميل" : "تم اعتماد الطلب وإتاحته في مكتبة العميل", "success");
     });
   });
 
@@ -1371,6 +1443,136 @@ function renderOrdersSection(mount) {
       showToast("تم حذف الطلب", "success");
     });
   });
+}
+
+/* =====================================================================
+   3.5 إدارة العملاء (CRM)
+   ===================================================================== */
+function buildCustomersList() {
+  const map = new Map();
+  state.customers.forEach((u) => {
+    const email = String(u.email || "").toLowerCase();
+    if (!email) return;
+    map.set(email, {
+      uid: u.id || u.uid || "",
+      email,
+      firstName: u.firstName || "",
+      lastName: u.lastName || "",
+      whatsapp: u.whatsapp || "",
+      verified: Boolean(u.otpVerified || u.provider === "google"),
+      createdAt: u.createdAt || u.lastLoginAt || 0,
+      ordersCount: 0,
+      totalSpent: 0
+    });
+  });
+  state.orders.forEach((o) => {
+    const email = String(o.userEmail || "").toLowerCase();
+    if (!email) return;
+    if (!map.has(email)) {
+      const parts = String(o.customerName || "").trim().split(/\s+/);
+      map.set(email, {
+        uid: o.userId || "",
+        email,
+        firstName: parts[0] || email.split("@")[0],
+        lastName: parts.slice(1).join(" ") || "",
+        whatsapp: o.customerWhatsapp || "",
+        verified: true,
+        createdAt: o.createdAt || 0,
+        ordersCount: 0,
+        totalSpent: 0
+      });
+    }
+    const c = map.get(email);
+    c.ordersCount += 1;
+    if (o.status === "مكتمل") c.totalSpent += estimateOrderAmount(o);
+    if (!c.whatsapp && o.customerWhatsapp) c.whatsapp = o.customerWhatsapp;
+  });
+  return Array.from(map.values()).sort((a, b) => (b.totalSpent - a.totalSpent) || (b.createdAt - a.createdAt));
+}
+
+function cleanWaNumber(raw) {
+  let digits = String(raw || "").replace(/\D/g, "");
+  if (digits.startsWith("05") && digits.length === 10) digits = "966" + digits.slice(1);
+  return digits;
+}
+
+function renderCustomersSection(mount) {
+  const all = buildCustomersList();
+  const q = adm.custSearch.toLowerCase();
+  const filtered = all.filter((c) => !q || `${c.firstName} ${c.lastName} ${c.email} ${c.whatsapp}`.toLowerCase().includes(q));
+
+  mount.innerHTML = `
+    <div class="panel">
+      <div class="table-toolbar">
+        <div>
+          <h2 style="font-size:1rem;font-weight:700;">قائمة العملاء (${all.length})</h2>
+          <p style="font-size:0.8rem;color:var(--ink-muted);">العملاء المسجلون ومشترياتهم في المتجر</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="search" id="admCustSearch" class="input" style="max-width:230px;min-height:36px;font-size:0.84rem;" placeholder="بحث بالاسم أو الإيميل أو الرقم..." value="${esc(adm.custSearch)}" />
+          <button type="button" class="btn btn-sm" id="admExportCustBtn">تصدير CSV</button>
+        </div>
+      </div>
+
+      ${filtered.length ? filtered.map((c) => {
+        const fullName = `${c.firstName} ${c.lastName}`.trim() || c.email.split("@")[0];
+        const waDigits = cleanWaNumber(c.whatsapp);
+        return `
+          <div class="order-card">
+            <div class="order-card-top">
+              <div>
+                <div class="order-card-title">
+                  ${esc(fullName)}
+                  ${c.verified ? `<span class="badge badge-success" style="margin-right:6px;">موثّق</span>` : `<span class="badge badge-warning" style="margin-right:6px;">غير موثّق</span>`}
+                </div>
+                <div class="order-card-meta">
+                  <span style="direction:ltr;">${esc(c.email)}</span>
+                  ${c.whatsapp ? `<span>• واتساب: <strong style="direction:ltr;display:inline-block;">${esc(c.whatsapp)}</strong></span>` : ""}
+                  ${c.createdAt ? `<span>• انضم ${formatDate(c.createdAt)}</span>` : ""}
+                </div>
+              </div>
+              <div style="text-align:left;">
+                <strong style="display:block;font-size:0.95rem;">${fmtPrice(c.totalSpent)}</strong>
+                <span style="font-size:0.76rem;color:var(--ink-muted);">${c.ordersCount} طلبات</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-copy-cmail="${esc(c.email)}">نسخ الإيميل</button>
+              ${waDigits ? `<a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success">محادثة واتساب</a>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("") : `<div class="empty-state" style="padding:36px 16px;"><h3>لا يوجد عملاء مطابقون</h3><p>يظهر هنا كل عميل يسجّل حساباً أو يرسل طلباً.</p></div>`}
+    </div>
+  `;
+
+  on("admCustSearch", "input", (e) => {
+    adm.custSearch = e.target.value;
+    const pos = e.target.selectionStart;
+    renderCustomersSection(mount);
+    const inp = $("admCustSearch");
+    if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch {} }
+  });
+  on("admExportCustBtn", "click", exportCustomersCsv);
+  mount.querySelectorAll("[data-copy-cmail]").forEach((btn) => {
+    btn.addEventListener("click", () => copyText(btn.getAttribute("data-copy-cmail"), "تم نسخ البريد الإلكتروني"));
+  });
+}
+
+function exportCustomersCsv() {
+  const all = buildCustomersList();
+  const header = ["الاسم", "البريد الإلكتروني", "الواتساب", "عدد الطلبات", "إجمالي المشتريات", "الحالة"];
+  const rows = all.map((c) => [
+    csvCell(`${c.firstName} ${c.lastName}`.trim()),
+    csvCell(c.email),
+    csvCell(c.whatsapp || ""),
+    c.ordersCount,
+    c.totalSpent,
+    csvCell(c.verified ? "موثق" : "غير موثق")
+  ].join(","));
+  downloadFile("\uFEFF" + [header.map(csvCell).join(","), ...rows].join("\n"), "amh-customers.csv", "text/csv;charset=utf-8;");
+  logAudit("تصدير قائمة العملاء (CSV)");
+  showToast("تم تصدير قائمة العملاء (CSV)", "success");
 }
 
 /* =====================================================================

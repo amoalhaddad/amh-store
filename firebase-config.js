@@ -7,6 +7,7 @@ import {
   deleteDoc,
   doc,
   setDoc,
+  getDoc,
   onSnapshot,
   query,
   orderBy,
@@ -14,8 +15,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updateProfile,
   signOut,
   onAuthStateChanged,
   sendEmailVerification,
@@ -38,6 +42,8 @@ export const ADMIN_EMAIL = "amoalhaddad@gmail.com";
 export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 export {
   collection,
@@ -46,12 +52,15 @@ export {
   deleteDoc,
   doc,
   setDoc,
+  getDoc,
   onSnapshot,
   query,
   orderBy,
   increment,
+  signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updateProfile,
   signOut,
   onAuthStateChanged,
   sendEmailVerification,
