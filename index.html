@@ -21,7 +21,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=24" />
+  <link rel="stylesheet" href="styles.css?v=25" />
 </head>
 <body>
 
@@ -82,7 +82,7 @@
       </div>
     </header>
 
-    <main class="container">
+    <main id="storeHomeMain" class="container">
       <!-- Hero بسيط ومشرق -->
       <section class="hero">
         <div class="hero-eyebrow">
@@ -199,6 +199,9 @@
         </div>
       </section>
     </main>
+
+    <!-- صفحة تفاصيل المنتج المستقلة (V25) -->
+    <section id="productPageView" class="container product-page hidden" aria-label="صفحة المنتج"></section>
 
     <footer class="site-footer">
       <div class="container footer-inner">
@@ -696,6 +699,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=24"></script>
+  <script type="module" src="./store.js?v=25"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=24";
+} from "./firebase-config.js?v=25";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -73,6 +73,7 @@ export const state = {
   authMode: "login",
   verifyMode: "link",
   reviewRating: 5,
+  activeProductId: "",
   deepLinkProductId: new URLSearchParams(window.location.search).get("product") || "",
   firestoreStatus: {
     products: "connecting",
@@ -389,7 +390,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=24")
+    adminInitPromise = import("./admin.js?v=25")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -692,113 +693,401 @@ export function buyProductNow(p) {
   showToast("تم فتح صفحة الدفع — بعد الإتمام أرسل رقم الإيصال من «طلباتي»", "info");
 }
 
-export function openProductModal(p) {
+const RECENTLY_VIEWED_KEY = "amh_recently_viewed_v1";
+let ppCarouselTimers = [];
+let ppGalleryIdx = 0;
+
+function clearProductPageTimers() {
+  ppCarouselTimers.forEach((t) => clearInterval(t));
+  ppCarouselTimers = [];
+}
+
+function getRecentlyViewedIds() {
+  const arr = loadJson(RECENTLY_VIEWED_KEY, []);
+  return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
+}
+
+function recordRecentlyViewed(productId) {
+  if (!productId) return;
+  const list = getRecentlyViewedIds().filter((id) => id !== productId);
+  list.unshift(productId);
+  saveJson(RECENTLY_VIEWED_KEY, list.slice(0, 8));
+}
+
+function getSimilarProducts(p) {
+  const visible = state.products.filter((x) => !x.hidden && x.id !== p.id);
+  const sameCat = visible.filter((x) => x.category && x.category === p.category);
+  const others = visible.filter((x) => !x.category || x.category !== p.category);
+  return [...sameCat, ...others].slice(0, 8);
+}
+
+function getRecentlyViewedProducts(excludeId) {
+  const ids = getRecentlyViewedIds().filter((id) => id !== excludeId);
+  return ids
+    .map((id) => state.products.find((p) => p.id === id && !p.hidden))
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+function renderMiniCarouselCard(p) {
+  const img = getProductGallery(p)[0] || "";
+  const price = Number(p.price) || 0;
+  const oldPrice = Number(p.oldPrice) || 0;
+  const disc = oldPrice > price && price > 0 ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
+  const rating = getProductRating(p.id);
+  return `
+    <article class="pp-mini-card" data-pp-goto="${esc(p.id)}">
+      <div class="pp-mini-media">
+        ${img
+          ? `<img src="${esc(img)}" alt="${esc(p.title)}" loading="lazy" />`
+          : `<div class="media-placeholder"><strong>AMH</strong><span>${esc(p.category || "منتج رقمي")}</span></div>`}
+        ${disc ? `<div class="media-badges"><div></div><div><span class="badge is-discount">-${disc}%</span></div></div>` : ""}
+      </div>
+      <div class="pp-mini-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="pp-mini-cat">${esc(p.category || "رقمي")}</span>
+          ${rating ? `<span class="product-rating" style="font-size:0.72rem;">★ ${rating.avg}</span>` : ""}
+        </div>
+        <h4 class="pp-mini-title">${esc(p.title)}</h4>
+        <div class="pp-mini-foot">
+          <div>
+            <span class="pp-mini-price">${Math.round(price).toLocaleString("en-US")} ريال</span>
+            ${oldPrice > price ? `<span class="pp-mini-old">${Math.round(oldPrice).toLocaleString("en-US")}</span>` : ""}
+          </div>
+          <span class="btn btn-sm" style="pointer-events:none;min-height:28px;padding:3px 9px;font-size:0.74rem;">عرض</span>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function wireCarouselControls(container, trackId, prevId, nextId, autoScroll = false) {
+  const track = container.querySelector(`#${trackId}`);
+  const prevBtn = container.querySelector(`#${prevId}`);
+  const nextBtn = container.querySelector(`#${nextId}`);
+  if (!track) return;
+
+  const step = () => Math.max(220, Math.round(track.clientWidth * 0.72));
+  if (prevBtn) prevBtn.addEventListener("click", () => track.scrollBy({ left: step(), behavior: "smooth" }));
+  if (nextBtn) nextBtn.addEventListener("click", () => track.scrollBy({ left: -step(), behavior: "smooth" }));
+
+  if (autoScroll && track.children.length > 1) {
+    let paused = false;
+    const pause = () => { paused = true; };
+    const resume = () => { paused = false; };
+    track.addEventListener("mouseenter", pause);
+    track.addEventListener("mouseleave", resume);
+    track.addEventListener("touchstart", pause, { passive: true });
+    track.addEventListener("touchend", () => setTimeout(resume, 2500), { passive: true });
+
+    const timer = setInterval(() => {
+      if (paused || document.hidden || !document.body.contains(track)) return;
+      const maxScroll = track.scrollWidth - track.clientWidth;
+      if (maxScroll <= 10) return;
+      // في RTL تكون قيمة scrollLeft سالبة أو متناقصة حسب المتصفح، نتحرك بـ -255 ثم نعود للبداية عند الوصول للنهاية
+      const atEnd = Math.abs(track.scrollLeft) >= maxScroll - 16;
+      if (atEnd) {
+        track.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        track.scrollBy({ left: -255, behavior: "smooth" });
+      }
+    }, 3800);
+    ppCarouselTimers.push(timer);
+  }
+}
+
+export function openReviewModalForProduct(productId = "") {
+  if (!state.currentUser) {
+    openAuthModal("login");
+    showToast("سجّل دخولك أولاً لإضافة تقييمك");
+    return;
+  }
+  const sel = $("revProductSelect");
+  if (sel) {
+    const visible = state.products.filter((p) => !p.hidden);
+    sel.innerHTML = visible.length
+      ? visible.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")
+      : `<option value="general">المتجر بشكل عام</option>`;
+    if (productId && visible.some((p) => p.id === productId)) {
+      sel.value = productId;
+    }
+  }
+  state.reviewRating = 5;
+  updateStarPickerUI();
+  openModal("reviewModal");
+}
+
+export function closeProductPage({ pushHistory = true } = {}) {
+  clearProductPageTimers();
+  state.activeProductId = "";
+  $("productPageView")?.classList.add("hidden");
+  $("storeHomeMain")?.classList.remove("hidden");
+  if (pushHistory && window.location.search.includes("product=")) {
+    try {
+      window.history.pushState({}, "", window.location.pathname);
+    } catch {}
+  }
+}
+
+export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false } = {}) {
+  if (!p) return;
+  const pageEl = $("productPageView");
+  if (!pageEl) return;
+
+  clearProductPageTimers();
+  recordRecentlyViewed(p.id);
+  state.activeProductId = p.id;
+  if (!keepGalleryIdx) ppGalleryIdx = 0;
+
+  // التأكد من إظهار واجهة المتجر وإخفاء الرئيسية لإظهار صفحة المنتج
+  $("adminView")?.classList.add("hidden");
+  $("storeView")?.classList.remove("hidden");
+  $("storeHomeMain")?.classList.add("hidden");
+  pageEl.classList.remove("hidden");
+
+  if (pushHistory) {
+    const newUrl = `${window.location.pathname}?product=${encodeURIComponent(p.id)}`;
+    try {
+      if (window.location.search !== `?product=${encodeURIComponent(p.id)}`) {
+        window.history.pushState({ productId: p.id }, "", newUrl);
+      }
+    } catch {}
+  }
+
   const gallery = getProductGallery(p);
-  let idx = 0;
+  if (ppGalleryIdx >= gallery.length) ppGalleryIdx = 0;
   const shareUrl = `${window.location.origin}${window.location.pathname}?product=${encodeURIComponent(p.id)}`;
   const price = Number(p.price) || 0;
   const oldPrice = Number(p.oldPrice) || 0;
   const demoUrl = safeUrl(p.demoUrl, false);
   const pRevs = state.reviews.filter((r) => r.productId === p.id);
-  const bundleProducts = p.isBundle && Array.isArray(p.bundleItemIds) ? p.bundleItemIds.map((id) => state.products.find((x) => x.id === id)).filter(Boolean) : [];
+  const rating = getProductRating(p.id);
+  const salesCount = getProductSalesCount(p);
+  const showSales = state.settings.showSalesProof !== false && !p.hideSalesBadge && salesCount > 0;
+  const bundleProducts = p.isBundle && Array.isArray(p.bundleItemIds)
+    ? p.bundleItemIds.map((id) => state.products.find((x) => x.id === id)).filter(Boolean)
+    : [];
 
   const specs = [];
   if (p.fileFormat) specs.push({ label: "الصيغة", value: p.fileFormat });
   if (p.compatibility) specs.push({ label: "التوافق", value: p.compatibility });
   specs.push({ label: "التسليم", value: p.deliveryNote || "رقمي بعد تأكيد الإيصال" });
 
-  const renderBody = () => {
-    const cur = gallery[idx] || "";
-    const body = $("productModalBody");
-    if (!body) return;
+  const similar = getSimilarProducts(p);
+  const recent = getRecentlyViewedProducts(p.id);
 
-    body.innerHTML = `
-      ${gallery.length ? `
-        <div class="pd-gallery-main">
-          <img src="${esc(cur)}" alt="${esc(p.title)}" id="pdMainImg" style="cursor:zoom-in;" />
+  const curImg = gallery[ppGalleryIdx] || "";
+
+  pageEl.innerHTML = `
+    <div class="pp-topbar">
+      <div class="pp-breadcrumb">
+        <button type="button" id="ppBackBtn" class="btn btn-sm">→ العودة للمتجر</button>
+        <span>/</span>
+        <span>${esc(p.category || "المنتجات")}</span>
+        <span>/</span>
+        <span class="pp-bc-current">${esc(p.title)}</span>
+      </div>
+      <button type="button" id="ppShareBtn" class="btn btn-sm">نسخ رابط المنتج</button>
+    </div>
+
+    <div class="pp-main-grid">
+      <div class="pp-card">
+        ${gallery.length ? `
+          <div class="pp-gallery-main">
+            <img src="${esc(curImg)}" alt="${esc(p.title)}" id="ppMainImg" />
+            ${gallery.length > 1 ? `
+              <button type="button" class="pd-nav-btn pd-nav-prev" id="ppPrevImg" aria-label="السابق">›</button>
+              <button type="button" class="pd-nav-btn pd-nav-next" id="ppNextImg" aria-label="التالي">‹</button>
+            ` : ""}
+          </div>
           ${gallery.length > 1 ? `
-            <button type="button" class="pd-nav-btn pd-nav-prev" id="pdPrevBtn" aria-label="السابق">›</button>
-            <button type="button" class="pd-nav-btn pd-nav-next" id="pdNextBtn" aria-label="التالي">‹</button>
+            <div class="pd-thumbs" style="margin-bottom:0;">
+              ${gallery.map((g, i) => `<img src="${esc(g)}" data-pp-thumb="${i}" class="${i === ppGalleryIdx ? "active" : ""}" alt="صورة ${i + 1}" />`).join("")}
+            </div>
           ` : ""}
+        ` : `
+          <div class="pp-gallery-main" style="margin-bottom:0;">
+            <div class="media-placeholder"><strong>AMH</strong><span>${esc(p.category || "منتج رقمي")}</span></div>
+          </div>
+        `}
+      </div>
+
+      <div class="pp-card">
+        <div class="pp-meta-row">
+          <span class="badge badge-accent">${esc(p.category || "رقمي")}</span>
+          ${p.badge ? `<span class="badge badge-neutral">${esc(p.badge)}</span>` : ""}
+          ${rating ? `<button type="button" id="ppJumpRevBtn" class="pp-rating-pill">★ ${rating.avg} (${rating.count} تقييم)</button>` : ""}
         </div>
-        ${gallery.length > 1 ? `
-          <div class="pd-thumbs">
-            ${gallery.map((g, i) => `<img src="${esc(g)}" data-pd-thumb="${i}" class="${i === idx ? "active" : ""}" alt="صورة ${i + 1}" />`).join("")}
+
+        <h1 class="pp-title">${esc(p.title)}</h1>
+
+        ${showSales ? `
+          <div class="sales-proof-badge" style="margin-bottom:12px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span>تم التسليم لـ <strong>${salesCount.toLocaleString("en-US")}</strong> عميل</span>
           </div>
         ` : ""}
-      ` : ""}
 
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-        <span class="badge badge-accent">${esc(p.category || "رقمي")}</span>
-        ${p.badge ? `<span class="badge badge-neutral">${esc(p.badge)}</span>` : ""}
-      </div>
+        <p class="pp-desc">${esc(p.fullDescription || p.description || "")}</p>
 
-      <h2 style="font-size:1.3rem;font-weight:700;margin-bottom:8px;">${esc(p.title)}</h2>
-      ${(state.settings.showSalesProof !== false && !p.hideSalesBadge && getProductSalesCount(p) > 0) ? `
-        <div class="sales-proof-badge" style="margin-bottom:10px;">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          <span>تم التسليم لـ <strong>${getProductSalesCount(p).toLocaleString("en-US")}</strong> عميل</span>
+        ${bundleProducts.length ? `
+          <div class="bundle-box">
+            <h4>محتويات الباقة (${bundleProducts.length} منتجات)</h4>
+            ${bundleProducts.map((bp) => `<div class="bundle-item-row"><span>✓ ${esc(bp.title)}</span><span style="color:var(--ink-muted);font-size:0.78rem;">قيمته ${fmtPrice(bp.price)}</span></div>`).join("")}
+          </div>
+        ` : ""}
+
+        <div class="specs-row">
+          ${specs.map((sp) => `<span class="spec-chip">${esc(sp.label)}: <strong>${esc(sp.value)}</strong></span>`).join("")}
         </div>
-      ` : ""}
-      <p style="font-size:0.9rem;color:var(--ink-secondary);white-space:pre-line;line-height:1.7;">${esc(p.fullDescription || p.description || "")}</p>
 
-      ${bundleProducts.length ? `
-        <div class="bundle-box">
-          <h4>محتويات الباقة (${bundleProducts.length} منتجات)</h4>
-          ${bundleProducts.map((bp) => `<div class="bundle-item-row"><span>✓ ${esc(bp.title)}</span><span style="color:var(--ink-muted);font-size:0.78rem;">قيمته ${fmtPrice(bp.price)}</span></div>`).join("")}
+        <div class="pd-price-box">
+          <span class="price-now">${Math.round(price).toLocaleString("en-US")}<small> ريال</small></span>
+          ${oldPrice > price ? `<span class="price-old">${fmtPrice(oldPrice)}</span>` : ""}
+          ${oldPrice > price ? `<span class="badge badge-success">توفير ${fmtPrice(oldPrice - price)}</span>` : ""}
         </div>
-      ` : ""}
 
-      <div class="specs-row">
-        ${specs.map((sp) => `<span class="spec-chip">${esc(sp.label)}: <strong>${esc(sp.value)}</strong></span>`).join("")}
+        <div class="pp-actions-stack">
+          <button type="button" id="ppBuyNowBtn" class="btn-apple-pay">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3"/></svg>
+            <span>شراء سريع بـ Apple Pay / مدى</span>
+          </button>
+          <div class="pp-actions-row">
+            <button type="button" id="ppAddCartBtn" class="btn btn-lg">إضافة للسلة</button>
+            ${demoUrl ? `<a href="${esc(demoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-lg">معاينة تجريبية</a>` : ""}
+          </div>
+          <div class="trust-pay-badge is-block">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>رابط دفع موثّق ومشفّر SSL / Paylink</span>
+          </div>
+        </div>
       </div>
+    </div>
 
-      <div class="pd-price-box">
-        <span class="price-now">${Math.round(price).toLocaleString("en-US")}<small> ريال</small></span>
-        ${oldPrice > price ? `<span class="price-old">${fmtPrice(oldPrice)}</span>` : ""}
-        ${oldPrice > price ? `<span class="badge badge-success">توفير ${fmtPrice(oldPrice - price)}</span>` : ""}
-      </div>
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="pdBuyNowBtn" class="btn btn-primary btn-lg" style="flex:1.4;">شراء الآن</button>
-        <button type="button" id="pdAddCartBtn" class="btn btn-lg" style="flex:1;">إضافة للسلة</button>
-        ${demoUrl ? `<a href="${esc(demoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-lg">معاينة تجريبية</a>` : ""}
+    <!-- التقييمات والتعليقات الخاصة بالمنتج -->
+    <section id="ppReviewsSection" class="pp-reviews-panel">
+      <div class="pp-reviews-head">
+        <div class="pp-rating-big">
+          <div class="pp-rating-score">${rating ? rating.avg : "—"}</div>
+          <div>
+            <div class="pp-rating-stars">${rating ? "★".repeat(Math.round(Number(rating.avg))) + "☆".repeat(5 - Math.round(Number(rating.avg))) : "☆☆☆☆☆"}</div>
+            <div class="pp-rating-sub">${pRevs.length ? `بناءً على ${pRevs.length} تقييم لهذا المنتج` : "لا توجد تعليقات لهذا المنتج بعد"}</div>
+          </div>
+        </div>
+        <button type="button" id="ppAddReviewBtn" class="btn btn-primary btn-sm">أضف تقييمك لهذا المنتج</button>
       </div>
 
       ${pRevs.length ? `
-        <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
-          <h4 style="font-size:0.92rem;font-weight:700;margin-bottom:10px;">تقييمات المنتج (${pRevs.length})</h4>
-          ${pRevs.slice(0, 4).map((r) => `
-            <div style="padding:10px 12px;background:var(--surface-subtle);border-radius:10px;margin-bottom:8px;">
-              <div style="color:#f59e0b;font-size:0.82rem;">${"★".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))}</div>
-              <p style="font-size:0.84rem;color:var(--ink-secondary);margin:3px 0;">${esc(r.comment)}</p>
-              <small style="color:var(--ink-muted);font-size:0.74rem;">${esc((r.userEmail || "").split("@")[0])}</small>
-            </div>
-          `).join("")}
+        <div class="reviews-grid">
+          ${pRevs.map((r) => {
+            const stars = Math.min(5, Math.max(1, Number(r.rating) || 5));
+            const author = r.userName || (r.userEmail || "عميل").split("@")[0];
+            return `
+              <article class="review-card">
+                <div class="review-stars" aria-label="${stars} من 5">${"★".repeat(stars)}${"☆".repeat(5 - stars)}</div>
+                <p class="review-text">${esc(r.comment)}</p>
+                <div class="review-meta">
+                  <strong>${esc(author)}</strong>
+                  <span>${formatDate(r.createdAt)}</span>
+                </div>
+              </article>
+            `;
+          }).join("")}
         </div>
-      ` : ""}
-    `;
+      ` : `
+        <div class="empty-state" style="padding:28px 16px;">
+          <h3>كن أول من يقيّم هذا المنتج</h3>
+          <p>رأيك يساعد العملاء الآخرين في اتخاذ القرار بثقة.</p>
+        </div>
+      `}
+    </section>
 
-    on("pdMainImg", "click", () => openLightbox(cur));
-    on("pdPrevBtn", "click", () => { idx = (idx - 1 + gallery.length) % gallery.length; renderBody(); });
-    on("pdNextBtn", "click", () => { idx = (idx + 1) % gallery.length; renderBody(); });
-    body.querySelectorAll("[data-pd-thumb]").forEach((t) => {
-      t.addEventListener("click", () => {
-        idx = Number(t.getAttribute("data-pd-thumb"));
-        renderBody();
-      });
-    });
-    on("pdBuyNowBtn", "click", () => buyProductNow(p));
-    on("pdAddCartBtn", "click", () => {
-      addToCart(p);
-      closeModal("productModal");
-    });
-  };
+    <!-- شريط متحرك: منتجات مشابهة -->
+    ${similar.length ? `
+      <section class="pp-shelf" aria-label="منتجات مشابهة">
+        <div class="pp-shelf-head">
+          <div>
+            <h3>منتجات مشابهة قد تعجبك</h3>
+            <p>تصفّح اختيارات قريبة من هذا المنتج</p>
+          </div>
+          <div class="pp-shelf-controls">
+            <button type="button" id="ppSimPrev" class="btn btn-icon btn-sm" aria-label="السابق">›</button>
+            <button type="button" id="ppSimNext" class="btn btn-icon btn-sm" aria-label="التالي">‹</button>
+          </div>
+        </div>
+        <div id="ppSimilarTrack" class="pp-carousel">
+          ${similar.map(renderMiniCarouselCard).join("")}
+        </div>
+      </section>
+    ` : ""}
 
-  renderBody();
-  const shareBtn = $("pdShareBtn");
-  if (shareBtn) shareBtn.onclick = () => copyText(shareUrl, "تم نسخ رابط المنتج");
-  openModal("productModal");
+    <!-- شريط: شاهدتها مؤخراً -->
+    ${recent.length ? `
+      <section class="pp-shelf" aria-label="شاهدتها مؤخراً">
+        <div class="pp-shelf-head">
+          <div>
+            <h3>شاهدتها مؤخراً</h3>
+            <p>آخر المنتجات التي تصفحتها في المتجر</p>
+          </div>
+          <div class="pp-shelf-controls">
+            <button type="button" id="ppClearRecentBtn" class="btn btn-sm btn-ghost" style="font-size:0.75rem;">مسح</button>
+            <button type="button" id="ppRecPrev" class="btn btn-icon btn-sm" aria-label="السابق">›</button>
+            <button type="button" id="ppRecNext" class="btn btn-icon btn-sm" aria-label="التالي">‹</button>
+          </div>
+        </div>
+        <div id="ppRecentTrack" class="pp-carousel">
+          ${recent.map(renderMiniCarouselCard).join("")}
+        </div>
+      </section>
+    ` : ""}
+  `;
+
+  // ربط أحداث صفحة المنتج
+  on("ppBackBtn", "click", () => closeProductPage({ pushHistory: true }));
+  on("ppShareBtn", "click", () => copyText(shareUrl, "تم نسخ رابط المنتج"));
+  on("ppJumpRevBtn", "click", () => $("ppReviewsSection")?.scrollIntoView({ behavior: "smooth" }));
+  on("ppMainImg", "click", () => openLightbox(curImg));
+  on("ppPrevImg", "click", () => {
+    ppGalleryIdx = (ppGalleryIdx - 1 + gallery.length) % gallery.length;
+    openProductPage(p, { pushHistory: false, keepGalleryIdx: true });
+  });
+  on("ppNextImg", "click", () => {
+    ppGalleryIdx = (ppGalleryIdx + 1) % gallery.length;
+    openProductPage(p, { pushHistory: false, keepGalleryIdx: true });
+  });
+  pageEl.querySelectorAll("[data-pp-thumb]").forEach((t) => {
+    t.addEventListener("click", () => {
+      ppGalleryIdx = Number(t.getAttribute("data-pp-thumb"));
+      openProductPage(p, { pushHistory: false, keepGalleryIdx: true });
+    });
+  });
+
+  on("ppBuyNowBtn", "click", () => buyProductNow(p));
+  on("ppAddCartBtn", "click", () => addToCart(p));
+  on("ppAddReviewBtn", "click", () => openReviewModalForProduct(p.id));
+  on("ppClearRecentBtn", "click", () => {
+    saveJson(RECENTLY_VIEWED_KEY, [p.id]);
+    openProductPage(p, { pushHistory: false, keepGalleryIdx: true });
+    showToast("تم مسح سجل المشاهدات السابقة");
+  });
+
+  pageEl.querySelectorAll("[data-pp-goto]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const target = state.products.find((x) => x.id === card.getAttribute("data-pp-goto"));
+      if (target) openProductPage(target, { pushHistory: true, keepGalleryIdx: false });
+    });
+  });
+
+  wireCarouselControls(pageEl, "ppSimilarTrack", "ppSimPrev", "ppSimNext", true);
+  wireCarouselControls(pageEl, "ppRecentTrack", "ppRecPrev", "ppRecNext", false);
+
+  if (!keepGalleryIdx) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+}
+
+export function openProductModal(p) {
+  openProductPage(p, { pushHistory: true });
 }
 
 /* =====================================================================
@@ -1483,11 +1772,26 @@ function bindGlobalEvents() {
   on("themeToggle", "click", toggleTheme);
   on("admQuickThemeBtn", "click", toggleTheme);
 
-  // التنقل بين المتجر ولوحة المطور
-  on("brandBtn", "click", () => switchView("store"));
+  // التنقل بين المتجر ولوحة المطور وصفحة المنتج
+  on("brandBtn", "click", () => { closeProductPage({ pushHistory: true }); switchView("store"); });
   on("backToStoreBtn", "click", () => switchView("store"));
   on("mobBackToStoreBtn", "click", () => switchView("store"));
   on("adminBtn", "click", () => switchView("admin"));
+
+  document.querySelectorAll(".header-nav a, .footer-links a[href^='#']").forEach((a) => {
+    a.addEventListener("click", () => {
+      if (state.activeProductId) closeProductPage({ pushHistory: true });
+    });
+  });
+
+  window.addEventListener("popstate", () => {
+    const pid = new URLSearchParams(window.location.search).get("product");
+    if (pid) {
+      const target = state.products.find((p) => p.id === pid && !p.hidden);
+      if (target) { openProductPage(target, { pushHistory: false }); return; }
+    }
+    if (state.activeProductId) closeProductPage({ pushHistory: false });
+  });
 
   // البحث والترتيب
   on("searchInput", "input", (e) => {
@@ -1609,19 +1913,7 @@ function bindGlobalEvents() {
   });
 
   // التقييمات
-  on("openReviewModalBtn", "click", () => {
-    if (!state.currentUser) { openModal("authModal"); return; }
-    const sel = $("revProductSelect");
-    if (sel) {
-      const visible = state.products.filter((p) => !p.hidden);
-      sel.innerHTML = visible.length
-        ? visible.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")
-        : `<option value="general">المتجر بشكل عام</option>`;
-    }
-    state.reviewRating = 5;
-    updateStarPickerUI();
-    openModal("reviewModal");
-  });
+  on("openReviewModalBtn", "click", () => openReviewModalForProduct(state.activeProductId || ""));
 
   $("revStarPicker")?.querySelectorAll("[data-star]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1915,6 +2207,11 @@ function bindAuthAndFirestore() {
     state.products = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderStore();
     renderCart();
+    if (state.activeProductId) {
+      const curP = state.products.find((x) => x.id === state.activeProductId && !x.hidden);
+      if (curP) openProductPage(curP, { pushHistory: false, keepGalleryIdx: true });
+      else closeProductPage({ pushHistory: false });
+    }
     emitAdminUpdate("products");
   }, (err) => {
     state.productsLoaded = true;
@@ -1932,6 +2229,10 @@ function bindAuthAndFirestore() {
     state.reviews = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderReviews();
     renderStore();
+    if (state.activeProductId) {
+      const curP = state.products.find((x) => x.id === state.activeProductId);
+      if (curP) openProductPage(curP, { pushHistory: false, keepGalleryIdx: true });
+    }
     emitAdminUpdate("reviews");
   }, (err) => {
     state.firestoreStatus.reviews = err?.code || "error";
