@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=25";
+} from "./firebase-config.js?v=26";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -30,7 +30,7 @@ import {
   sendBrandedEmail,
   notifyTelegram,
   getProductSalesCount
-} from "./store.js?v=25";
+} from "./store.js?v=26";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -50,6 +50,7 @@ const adm = {
   draftGallery: [],
   draftKeys: [],
   draftFaqs: [],
+  draftCoupons: [],
   auditLogs: loadJson("amh_admin_audit", []),
   soundEnabled: loadJson("amh_admin_sound", true),
   seenPendingIds: new Set(),
@@ -1813,6 +1814,9 @@ function renderSettingsSection(mount) {
   adm.draftFaqs = Array.isArray(s.faqs) && s.faqs.length
     ? s.faqs.map((f) => ({ q: f.q || "", a: f.a || "" }))
     : DEFAULT_SETTINGS.faqs.map((f) => ({ ...f }));
+  adm.draftCoupons = Array.isArray(s.coupons)
+    ? s.coupons.map((c) => ({ code: String(c.code || "").toUpperCase(), type: c.type === "fixed" ? "fixed" : "percent", value: Number(c.value) || 0, active: c.active !== false }))
+    : [];
 
   const issues = computeProductIssues();
   const payloadKb = Math.round(JSON.stringify(state.products).length / 1024);
@@ -1881,6 +1885,37 @@ function renderSettingsSection(mount) {
 
         <button type="submit" id="saveCmsBtn" class="btn btn-primary">حفظ إعدادات المتجر</button>
       </form>
+    </div>
+
+    <!-- إدارة كوبونات الخصم (Promo Codes) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>كوبونات وأكواد الخصم (Promo Codes)</h2>
+          <p>أنشئ أكواد خصم لمتابعينك وحدد النسبة أو المبلغ وأوقفها في أي وقت</p>
+        </div>
+      </div>
+      <div class="form-grid-3" style="margin-bottom:10px;">
+        <div class="field" style="margin-bottom:0;">
+          <label for="newCouponCode">كود الخصم</label>
+          <input type="text" id="newCouponCode" class="input" placeholder="مثال: AMH15" style="direction:ltr;text-align:left;text-transform:uppercase;min-height:38px;" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="newCouponType">نوع الخصم</label>
+          <select id="newCouponType" class="select" style="min-height:38px;">
+            <option value="percent">نسبة مئوية (%)</option>
+            <option value="fixed">مبلغ ثابت (ريال)</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="newCouponVal">قيمة الخصم</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="newCouponVal" class="input" min="1" placeholder="15" style="min-height:38px;" />
+            <button type="button" id="addCouponBtn" class="btn btn-primary btn-sm" style="min-height:38px;">إضافة</button>
+          </div>
+        </div>
+      </div>
+      <div id="couponsAdminList"></div>
     </div>
 
     <!-- إدارة الأسئلة الشائعة -->
@@ -2004,6 +2039,28 @@ function renderSettingsSection(mount) {
     }
   });
 
+  renderCouponsEditor();
+  on("addCouponBtn", "click", async () => {
+    const code = ($("newCouponCode")?.value || "").trim().toUpperCase().replace(/\s+/g, "");
+    const type = $("newCouponType")?.value === "fixed" ? "fixed" : "percent";
+    const value = Number($("newCouponVal")?.value) || 0;
+    if (!code || code.length < 2) return showToast("اكتب كود خصم واضح (حرفين فأكثر)", "error");
+    if (value <= 0 || (type === "percent" && value > 100)) return showToast("أدخل قيمة خصم صحيحة", "error");
+    if (adm.draftCoupons.some((c) => c.code === code)) return showToast("هذا الكود موجود مسبقاً", "error");
+
+    adm.draftCoupons.unshift({ code, type, value, active: true });
+    try {
+      await setDoc(doc(db, "settings", "store"), { coupons: adm.draftCoupons }, { merge: true });
+      if ($("newCouponCode")) $("newCouponCode").value = "";
+      if ($("newCouponVal")) $("newCouponVal").value = "";
+      logAudit(`إضافة كود خصم جديد: ${code}`);
+      showToast(`تم إنشاء كود الخصم ${code}`, "success");
+      renderCouponsEditor();
+    } catch {
+      showToast("تعذر حفظ كود الخصم", "error");
+    }
+  });
+
   renderFaqEditor();
   on("addFaqRowBtn", "click", () => {
     adm.draftFaqs.push({ q: "", a: "" });
@@ -2035,6 +2092,58 @@ function renderSettingsSection(mount) {
     adm.auditLogs = [];
     saveJson("amh_admin_audit", []);
     renderSettingsSection(mount);
+  });
+}
+
+function renderCouponsEditor() {
+  const wrap = $("couponsAdminList");
+  if (!wrap) return;
+  if (!adm.draftCoupons.length) {
+    wrap.innerHTML = `<p style="font-size:0.82rem;color:var(--ink-muted);margin-top:8px;">لا توجد أكواد خصم مضافة حالياً.</p>`;
+    return;
+  }
+  wrap.innerHTML = adm.draftCoupons.map((c, i) => `
+    <div class="coupon-admin-row">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="coupon-code-pill">${esc(c.code)}</span>
+        <span class="badge badge-accent">خصم ${c.type === "fixed" ? fmtPrice(c.value) : `${c.value}%`}</span>
+        <span class="badge ${c.active ? "badge-success" : "badge-neutral"}">${c.active ? "فعّال" : "متوقف"}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="btn btn-sm" data-coup-toggle="${i}">${c.active ? "إيقاف" : "تفعيل"}</button>
+        <button type="button" class="btn btn-sm btn-danger-soft" data-coup-del="${i}">حذف</button>
+      </div>
+    </div>
+  `).join("");
+
+  wrap.querySelectorAll("[data-coup-toggle]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const i = Number(btn.getAttribute("data-coup-toggle"));
+      adm.draftCoupons[i].active = !adm.draftCoupons[i].active;
+      try {
+        await setDoc(doc(db, "settings", "store"), { coupons: adm.draftCoupons }, { merge: true });
+        logAudit(`${adm.draftCoupons[i].active ? "تفعيل" : "إيقاف"} كود الخصم: ${adm.draftCoupons[i].code}`);
+        renderCouponsEditor();
+      } catch {
+        showToast("تعذر تحديث حالة الكود", "error");
+      }
+    });
+  });
+
+  wrap.querySelectorAll("[data-coup-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const i = Number(btn.getAttribute("data-coup-del"));
+      const code = adm.draftCoupons[i]?.code || "";
+      adm.draftCoupons.splice(i, 1);
+      try {
+        await setDoc(doc(db, "settings", "store"), { coupons: adm.draftCoupons }, { merge: true });
+        logAudit(`حذف كود الخصم: ${code}`);
+        showToast(`تم حذف الكود ${code}`);
+        renderCouponsEditor();
+      } catch {
+        showToast("تعذر حذف الكود", "error");
+      }
+    });
   });
 }
 

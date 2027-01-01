@@ -22,7 +22,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=25";
+} from "./firebase-config.js?v=26";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS = {
   heroSubtitle: "منتجات رقمية مصممة بعناية لتعمل مباشرة على الجوال والآيباد — بدون تعقيد أو خطوات زائدة.",
   maintenance: false,
   showSalesProof: true,
+  coupons: [],
   faqs: [
     {
       q: "هل الدفع آمن؟",
@@ -63,8 +64,9 @@ export const state = {
   customers: [],
   abandonedCarts: [],
   settings: { ...DEFAULT_SETTINGS },
-  wishlist: [],
+  wishlist: loadJson("amh_wishlist_v1", []),
   cart: loadJson("amh_cart", []),
+  activeCoupon: null,
   currentUser: null,
   userProfile: null,
   activeCategory: "الكل",
@@ -390,7 +392,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=25")
+    adminInitPromise = import("./admin.js?v=26")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -606,6 +608,9 @@ export function renderStore() {
             <div>${(p.badge || (p.isBundle && Array.isArray(p.bundleItemIds) && p.bundleItemIds.length ? `باقة (${p.bundleItemIds.length} منتجات)` : "")) ? `<span class="badge">${esc(p.badge || `باقة (${p.bundleItemIds.length} منتجات)`)}</span>` : ""}</div>
             <div>${disc ? `<span class="badge is-discount">-${disc}%</span>` : ""}</div>
           </div>
+          <button type="button" class="wish-float-btn ${isInWishlist(p.id) ? "is-active" : ""}" data-toggle-wish="${esc(p.id)}" title="${isInWishlist(p.id) ? "إزالة من المفضلة" : "حفظ في المفضلة"}" aria-label="المفضلة">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
         </div>
         <div class="product-body">
           <div class="product-meta-top">
@@ -659,6 +664,13 @@ export function renderStore() {
       e.stopPropagation();
       const p = state.products.find((x) => x.id === btn.getAttribute("data-add-cart"));
       if (p) addToCart(p);
+    });
+  });
+
+  grid.querySelectorAll("[data-toggle-wish]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleWishlist(btn.getAttribute("data-toggle-wish"));
     });
   });
 
@@ -887,7 +899,13 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
         <span>/</span>
         <span class="pp-bc-current">${esc(p.title)}</span>
       </div>
-      <button type="button" id="ppShareBtn" class="btn btn-sm">نسخ رابط المنتج</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" id="ppWishBtn" class="btn btn-sm pp-wish-btn ${isInWishlist(p.id) ? "is-active" : ""}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>${isInWishlist(p.id) ? "في المفضلة" : "حفظ"}</span>
+        </button>
+        <button type="button" id="ppShareBtn" class="btn btn-sm">نسخ رابط المنتج</button>
+      </div>
     </div>
 
     <div class="pp-main-grid">
@@ -956,9 +974,31 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
             <button type="button" id="ppAddCartBtn" class="btn btn-lg">إضافة للسلة</button>
             ${demoUrl ? `<a href="${esc(demoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-lg">معاينة تجريبية</a>` : ""}
           </div>
+          <a href="${esc(tgLink(`السلام عليكم، عندي استفسار عن المنتج: ${p.title} (${fmtPrice(price)})`))}" target="_blank" rel="noopener noreferrer" class="btn btn-ask-product">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>عندك سؤال عن هذا المنتج؟ تواصل معنا مباشرة</span>
+          </a>
           <div class="trust-pay-badge is-block">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             <span>رابط دفع موثّق ومشفّر SSL / Paylink</span>
+          </div>
+        </div>
+
+        <div class="delivery-steps-box" aria-label="خطوات استلام المنتج">
+          <div class="delivery-steps-title">⚡ كيف تستلم منتجك بعد الدفع؟</div>
+          <div class="delivery-steps-grid">
+            <div class="delivery-step-item">
+              <span class="delivery-step-num">1</span>
+              <div><strong>ادفع بأمان</strong><span>عبر Apple Pay أو مدى</span></div>
+            </div>
+            <div class="delivery-step-item">
+              <span class="delivery-step-num">2</span>
+              <div><strong>أرسل الإيصال</strong><span>من قسم «طلباتي» بثوانٍ</span></div>
+            </div>
+            <div class="delivery-step-item">
+              <span class="delivery-step-num">3</span>
+              <div><strong>استلم فوراً</strong><span>الرابط أو الكود في مكتبتك</span></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1045,6 +1085,10 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
   // ربط أحداث صفحة المنتج
   on("ppBackBtn", "click", () => closeProductPage({ pushHistory: true }));
   on("ppShareBtn", "click", () => copyText(shareUrl, "تم نسخ رابط المنتج"));
+  on("ppWishBtn", "click", () => {
+    toggleWishlist(p.id);
+    openProductPage(p, { pushHistory: false, keepGalleryIdx: true });
+  });
   on("ppJumpRevBtn", "click", () => $("ppReviewsSection")?.scrollIntoView({ behavior: "smooth" }));
   on("ppMainImg", "click", () => openLightbox(curImg));
   on("ppPrevImg", "click", () => {
@@ -1123,8 +1167,134 @@ export function renderReviews() {
 }
 
 /* =====================================================================
-   السلة والمشتريات (بدون أكواد خصم أو إضافات مزعجة)
+   المفضلة (Wishlist) المحفوظة محلياً
    ===================================================================== */
+export function isInWishlist(productId) {
+  return Array.isArray(state.wishlist) && state.wishlist.includes(productId);
+}
+
+export function updateWishlistUI() {
+  const validIds = (state.wishlist || []).filter((id) => state.products.some((p) => p.id === id && !p.hidden));
+  const count = state.productsLoaded ? validIds.length : (state.wishlist || []).length;
+  const badge = $("wishlistCount");
+  if (badge) {
+    badge.textContent = String(count);
+    badge.classList.toggle("hidden", count === 0);
+  }
+}
+
+export function toggleWishlist(productId) {
+  if (!productId) return;
+  if (!Array.isArray(state.wishlist)) state.wishlist = [];
+  const exists = state.wishlist.includes(productId);
+  if (exists) {
+    state.wishlist = state.wishlist.filter((id) => id !== productId);
+    showToast("تمت الإزالة من المفضلة");
+  } else {
+    state.wishlist.unshift(productId);
+    showToast("تم الحفظ في المفضلة ❤️", "success");
+  }
+  saveJson("amh_wishlist_v1", state.wishlist);
+  updateWishlistUI();
+  if (state.productsLoaded) renderStore();
+  if (!$("wishlistModal")?.classList.contains("hidden")) renderWishlistModal();
+}
+
+export function renderWishlistModal() {
+  const wrap = $("wishlistList");
+  if (!wrap) return;
+  const items = (state.wishlist || [])
+    .map((id) => state.products.find((p) => p.id === id && !p.hidden))
+    .filter(Boolean);
+
+  if (!items.length) {
+    wrap.innerHTML = `
+      <div class="empty-state" style="padding:32px 16px;">
+        <h3>قائمة المفضلة فارغة</h3>
+        <p>اضغط على أيقونة القلب على أي منتج لحفظه والرجوع له لاحقاً.</p>
+      </div>
+    `;
+    return;
+  }
+
+  wrap.innerHTML = items.map((p) => {
+    const thumb = getProductGallery(p)[0] || "";
+    return `
+      <div class="cart-row">
+        ${thumb ? `<img class="cart-row-thumb" src="${esc(thumb)}" alt="" style="cursor:pointer;" data-wish-open="${esc(p.id)}" />` : `<div class="cart-row-thumb" style="display:grid;place-items:center;font-size:0.65rem;color:var(--ink-muted);font-weight:700;cursor:pointer;" data-wish-open="${esc(p.id)}">AMH</div>`}
+        <div class="cart-row-info" style="cursor:pointer;" data-wish-open="${esc(p.id)}">
+          <strong>${esc(p.title)}</strong>
+          <span>${fmtPrice(p.price)}</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-shrink:0;">
+          <button type="button" class="btn btn-primary btn-sm" data-wish-cart="${esc(p.id)}">للسلة</button>
+          <button type="button" class="btn btn-icon btn-sm btn-ghost" data-wish-rm="${esc(p.id)}" title="إزالة" style="color:var(--danger);">✕</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  wrap.querySelectorAll("[data-wish-open]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const p = state.products.find((x) => x.id === el.getAttribute("data-wish-open"));
+      if (p) { closeModal("wishlistModal"); openProductPage(p, { pushHistory: true }); }
+    });
+  });
+  wrap.querySelectorAll("[data-wish-cart]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = state.products.find((x) => x.id === btn.getAttribute("data-wish-cart"));
+      if (p) { closeModal("wishlistModal"); addToCart(p); }
+    });
+  });
+  wrap.querySelectorAll("[data-wish-rm]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleWishlist(btn.getAttribute("data-wish-rm")));
+  });
+}
+
+/* =====================================================================
+   السلة والمشتريات وكوبونات الخصم
+   ===================================================================== */
+function getCartTotals() {
+  const qty = state.cart.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+  const subtotal = state.cart.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+  let discount = 0;
+  let coupon = state.activeCoupon;
+
+  if (coupon) {
+    const liveList = Array.isArray(state.settings.coupons) ? state.settings.coupons : [];
+    const found = liveList.find((c) => c.active !== false && String(c.code || "").toUpperCase() === String(coupon.code || "").toUpperCase());
+    if (!found) {
+      state.activeCoupon = null;
+      coupon = null;
+    } else {
+      coupon = found;
+      state.activeCoupon = found;
+      const val = Number(found.value) || 0;
+      if (found.type === "fixed") {
+        discount = Math.min(subtotal, Math.max(0, val));
+      } else {
+        discount = Math.min(subtotal, Math.round((subtotal * Math.min(100, Math.max(0, val))) / 100));
+      }
+    }
+  }
+  const total = Math.max(0, subtotal - discount);
+  return { qty, subtotal, discount, total, coupon };
+}
+
+function applyCouponCode(rawCode) {
+  const code = String(rawCode || "").trim().toUpperCase();
+  if (!code) return showToast("اكتب كود الخصم أولاً", "error");
+  const list = Array.isArray(state.settings.coupons) ? state.settings.coupons : [];
+  const found = list.find((c) => c.active !== false && String(c.code || "").trim().toUpperCase() === code);
+  if (!found) {
+    return showToast("كود الخصم غير صحيح أو منتهي الصلاحية", "error");
+  }
+  state.activeCoupon = found;
+  if ($("cartCouponInput")) $("cartCouponInput").value = "";
+  renderCart();
+  const label = found.type === "fixed" ? fmtPrice(found.value) : `${found.value}%`;
+  showToast(`تم تطبيق كود الخصم ${found.code} (${label})`, "success");
+}
 function syncAbandonedCart() {
   if (!state.currentUser) return;
   try {
@@ -1173,12 +1343,25 @@ function changeCartQty(id, delta) {
 }
 
 export function renderCart() {
-  const qty = state.cart.reduce((s, i) => s + (Number(i.qty) || 0), 0);
-  const total = state.cart.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+  const { qty, discount, total, coupon } = getCartTotals();
 
   if ($("cartCount")) $("cartCount").textContent = String(qty);
   if ($("cartTotalQty")) $("cartTotalQty").textContent = String(qty);
   if ($("cartTotalPrice")) $("cartTotalPrice").textContent = fmtPrice(total);
+
+  const discRow = $("cartDiscountRow");
+  if (discRow) {
+    discRow.classList.toggle("hidden", !(discount > 0));
+    if ($("cartDiscountVal")) $("cartDiscountVal").textContent = `-${fmtPrice(discount)}`;
+  }
+  const appBox = $("cartCouponApplied");
+  if (appBox) {
+    appBox.classList.toggle("hidden", !coupon);
+    if (coupon && $("cartCouponLabel")) {
+      const desc = coupon.type === "fixed" ? fmtPrice(coupon.value) : `${coupon.value}%`;
+      $("cartCouponLabel").textContent = `✓ كود ${coupon.code} (خصم ${desc})`;
+    }
+  }
 
   const list = $("cartItemsList");
   const payLinks = $("cartPayLinks");
@@ -1238,7 +1421,7 @@ function handleCheckoutCart() {
 
   const giftOn = Boolean($("giftModeToggle")?.checked);
   const giftTo = giftOn ? ($("giftRecipientInput")?.value.trim() || "") : "";
-  const total = state.cart.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+  const { subtotal, discount, total, coupon } = getCartTotals();
 
   const box = $("cartPayLinks");
   if (!box) return;
@@ -1253,7 +1436,8 @@ function handleCheckoutCart() {
 
   const tgText = `طلب من ${state.settings.storeName} (${state.currentUser.email})${giftTo ? ` • هدية إلى: ${giftTo}` : ""}:\n` +
     state.cart.map((i) => `- ${i.title} × ${i.qty} = ${fmtPrice(i.price * i.qty)}`).join("\n") +
-    `\nالإجمالي: ${fmtPrice(total)}`;
+    (coupon && discount > 0 ? `\nالمجموع الفرعي: ${fmtPrice(subtotal)}\nكود الخصم: ${coupon.code} (-${fmtPrice(discount)})` : "") +
+    `\nالإجمالي النهائي: ${fmtPrice(total)}`;
 
   box.innerHTML = `
     <div style="font-size:0.78rem;color:var(--ink-muted);line-height:1.5;">أتمم الدفع عبر الرابط الموثّق التالي، ثم اضغط «تأكيد الدفع وإرسال الإيصال»:</div>
@@ -1267,7 +1451,8 @@ function handleCheckoutCart() {
     prefillOrderData = {
       productName: state.cart.map((i) => (i.qty > 1 ? `${i.title} (×${i.qty})` : i.title)).join("، "),
       amount: total,
-      giftTo
+      giftTo,
+      couponCode: coupon ? `${coupon.code} (-${fmtPrice(discount)})` : ""
     };
     closeModal("cartDrawer");
     openOrdersModal("submit");
@@ -1345,6 +1530,9 @@ function populateOrderProductSelect() {
     $("ordCustomProdWrap")?.classList.remove("hidden");
     if ($("ordCustomProduct")) $("ordCustomProduct").value = prefillOrderData.productName;
     if ($("ordGiftTo") && prefillOrderData.giftTo) $("ordGiftTo").value = prefillOrderData.giftTo;
+    if ($("ordNote") && prefillOrderData.couponCode && !$("ordNote").value.trim()) {
+      $("ordNote").value = `كود الخصم: ${prefillOrderData.couponCode}`;
+    }
   } else {
     $("ordCustomProdWrap")?.classList.toggle("hidden", sel.value !== "__custom__");
   }
@@ -1755,7 +1943,7 @@ function bindGlobalEvents() {
         settleConfirm(false);
         return;
       }
-      ["lightboxModal", "receiptModal", "productModal", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
+      ["lightboxModal", "receiptModal", "productModal", "wishlistModal", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
     }
   });
 
@@ -1804,7 +1992,11 @@ function bindGlobalEvents() {
   });
 
   // السلة
+  on("wishlistBtn", "click", () => { renderWishlistModal(); openModal("wishlistModal"); });
   on("cartBtn", "click", () => { renderCart(); openModal("cartDrawer"); });
+  on("applyCouponBtn", "click", () => applyCouponCode($("cartCouponInput")?.value));
+  on("cartCouponInput", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyCouponCode(e.target.value); } });
+  on("removeCouponBtn", "click", () => { state.activeCoupon = null; renderCart(); showToast("تمت إزالة كود الخصم"); });
   on("checkoutCartBtn", "click", handleCheckoutCart);
   on("clearCartBtn", "click", async () => {
     if (!state.cart.length) return;
@@ -2207,6 +2399,7 @@ function bindAuthAndFirestore() {
     state.products = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderStore();
     renderCart();
+    updateWishlistUI();
     if (state.activeProductId) {
       const curP = state.products.find((x) => x.id === state.activeProductId && !x.hidden);
       if (curP) openProductPage(curP, { pushHistory: false, keepGalleryIdx: true });
@@ -2255,6 +2448,7 @@ function bindAuthAndFirestore() {
 function init() {
   renderSettingsToStore();
   renderCart();
+  updateWishlistUI();
   initPwa();
   try { bindGlobalEvents(); } catch (err) { console.error("bindGlobalEvents error:", err); }
   try { bindAuthAndFirestore(); } catch (err) { console.error("bindAuthAndFirestore error:", err); }
