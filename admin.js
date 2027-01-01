@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=22";
+} from "./firebase-config.js?v=24";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -27,8 +27,10 @@ import {
   saveJson,
   onAdminUpdate,
   isAdminUser,
-  sendBrandedEmail
-} from "./store.js?v=22";
+  sendBrandedEmail,
+  notifyTelegram,
+  getProductSalesCount
+} from "./store.js?v=24";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -626,13 +628,15 @@ function openProductEditor(p, asDuplicate = false) {
     compatibility: p.compatibility || "",
     deliveryNote: p.deliveryNote || "",
     isBundle: Boolean(p.isBundle),
+    salesCountBoost: Number(p.salesCountBoost) || 0,
+    hideSalesBadge: Boolean(p.hideSalesBadge),
     pinned: Boolean(p.pinned),
     hidden: Boolean(p.hidden)
   } : {
     title: "", category: "", badge: "", price: "", oldPrice: "",
     description: "", fullDescription: "", paylink: "", demoUrl: "",
     defaultDeliveryLink: "", fileFormat: "", compatibility: "الجوال والآيباد والكمبيوتر",
-    deliveryNote: "تسليم رقمي فوري", isBundle: false, pinned: false, hidden: false
+    deliveryNote: "تسليم رقمي فوري", isBundle: false, salesCountBoost: 0, hideSalesBadge: false, pinned: false, hidden: false
   };
   updateNavCounters();
   renderProductEditor($("adminSectionMount"));
@@ -789,6 +793,27 @@ function renderProductEditor(mount) {
             <div id="edKeysList" class="keys-list"></div>
           </div>
 
+          <!-- التوثيق الاجتماعي (عدد مرات الشراء) -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>شارة عدد مرات الشراء (التوثيق الاجتماعي)</h2>
+                <p>تظهر للعملاء كـ «تم التسليم لـ X عميل» لزيادة الثقة في البداية</p>
+              </div>
+            </div>
+            <div class="field">
+              <label for="edSalesBoost">
+                <span>عدد مرات الشراء الإضافي / المبدئي</span>
+                <span class="field-hint">يُضاف تلقائياً فوق الطلبات الحقيقية (0 = الحقيقي فقط)</span>
+              </label>
+              <input type="number" id="edSalesBoost" class="input" min="0" value="${esc(d.salesCountBoost ?? 0)}" placeholder="مثال: 18" />
+            </div>
+            <label class="switch-row">
+              <span class="switch-text"><strong>إخفاء شارة المبيعات لهذا المنتج فقط</strong><small>يمكنك إخفاؤها عن منتج محدد حتى لو كانت مفعّلة للمتجر</small></span>
+              <span class="switch"><input type="checkbox" id="edHideSalesBadge" ${d.hideSalesBadge ? "checked" : ""} /><span class="switch-track"></span></span>
+            </label>
+          </div>
+
           <!-- خيارات الظهور -->
           <div class="panel">
             <div style="display:flex;flex-direction:column;gap:10px;">
@@ -894,11 +919,13 @@ function renderProductEditor(mount) {
   });
 
   // ربط التحديث الحي للمعاينة
-  ["edTitle", "edCategory", "edBadge", "edDesc", "edPrice", "edOldPrice", "edPaylink"].forEach((id) => {
+  ["edTitle", "edCategory", "edBadge", "edDesc", "edPrice", "edOldPrice", "edPaylink", "edSalesBoost"].forEach((id) => {
     on(id, "input", updateEditorPreview);
   });
 
   on("proProductForm", "submit", saveEditorProduct);
+
+  on("edHideSalesBadge", "change", updateEditorPreview);
 
   on("edIsBundle", "change", (e) => {
     $("edBundleWrap")?.classList.toggle("hidden", !e.target.checked);
@@ -1035,6 +1062,15 @@ function updateEditorPreview() {
       <div class="product-body">
         <div class="product-meta-top"><span class="product-cat">${esc(cat)}</span></div>
         <h3 class="product-title">${esc(title)}</h3>
+        ${(() => {
+          const boostVal = Math.max(0, Number($("edSalesBoost")?.value) || 0);
+          const hideIt = Boolean($("edHideSalesBadge")?.checked);
+          const curProd = adm.editingId ? state.products.find((x) => x.id === adm.editingId) : null;
+          const realSales = curProd ? state.orders.filter((o) => o.status === "مكتمل" && (o.productId === curProd.id || o.productName === curProd.title)).length : 0;
+          const totalSales = realSales + boostVal;
+          if (state.settings.showSalesProof === false || hideIt || totalSales <= 0) return "";
+          return `<div class="sales-proof-badge">✓ تم التسليم لـ <strong>${totalSales.toLocaleString("en-US")}</strong> عميل</div>`;
+        })()}
         <p class="product-desc">${esc(desc)}</p>
         <div class="product-footer">
           <div class="price-block">
@@ -1090,6 +1126,8 @@ async function saveEditorProduct(e) {
     licenseKeys: [...adm.draftKeys],
     isBundle: Boolean($("edIsBundle")?.checked),
     bundleItemIds: Boolean($("edIsBundle")?.checked) ? [...adm.draftBundleIds] : [],
+    salesCountBoost: Math.max(0, Number($("edSalesBoost")?.value) || 0),
+    hideSalesBadge: Boolean($("edHideSalesBadge")?.checked),
     pinned: Boolean($("edPinned")?.checked),
     hidden: Boolean($("edHidden")?.checked)
   };
@@ -1362,6 +1400,7 @@ function renderOrdersSection(mount) {
             </div>
 
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${o.status !== "مكتمل" && o.status !== "ملغي" ? `<button type="button" class="btn btn-sm btn-oneclick-fulfill" data-oneclick-ord="${esc(o.id)}">⚡ اعتماد وتسليم فوري (بريد + تيليجرام)</button>` : ""}
               <button type="button" class="btn btn-sm" data-tg-ord="${esc(o.id)}">رسالة تيليجرام</button>
               <button type="button" class="btn btn-sm" data-rec-ord="${esc(o.id)}">إيصال للطباعة</button>
               ${o.status !== "ملغي" ? `<button type="button" class="btn btn-sm btn-ghost" data-cancel-ord="${esc(o.id)}">إلغاء الطلب</button>` : ""}
@@ -1430,6 +1469,73 @@ function renderOrdersSection(mount) {
         deliveryLink: linkVal
       });
       showToast(mailRes.ok ? "تم اعتماد الطلب وإرسال إيميل التسليم للعميل" : "تم اعتماد الطلب وإتاحته في مكتبة العميل", "success");
+    });
+  });
+
+  mount.querySelectorAll("[data-oneclick-ord]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-oneclick-ord");
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = "جاري التسليم...";
+      try {
+        const card = btn.closest("[data-ord-card]");
+        let linkVal = card?.querySelector("[data-del-input]")?.value.trim() || "";
+        const matched = findProductForOrder(o);
+        if (!linkVal && matched?.defaultDeliveryLink) {
+          linkVal = matched.defaultDeliveryLink.trim();
+        }
+        if (!linkVal && matched && Array.isArray(matched.licenseKeys)) {
+          const freeIdx = matched.licenseKeys.findIndex((k) => !k.used);
+          if (freeIdx !== -1) {
+            const nextKeys = matched.licenseKeys.map((k, i) => (i === freeIdx ? { ...k, used: true } : k));
+            const code = matched.licenseKeys[freeIdx].code;
+            await updateDoc(doc(db, "products", matched.id), { licenseKeys: nextKeys });
+            linkVal = `KEY:${code}`;
+          }
+        }
+
+        const patch = { status: "مكتمل", deliveryLink: linkVal, completedAt: Date.now() };
+        if (!o.amount && matched?.price) patch.amount = Number(matched.price);
+        await updateDoc(doc(db, "orders", id), patch);
+        logAudit(`تسليم فوري بنقرة واحدة لطلب «${o.productName}» (${o.userEmail})`);
+
+        const delMsg = linkVal.startsWith("KEY:")
+          ? `كود التفعيل: ${linkVal.slice(4)}`
+          : (linkVal ? `رابط التسليم: ${linkVal}` : "متاح الآن في مكتبة «طلباتي» داخل المتجر.");
+
+        const [mailRes] = await Promise.all([
+          sendBrandedEmail({
+            type: "delivery",
+            to: o.userEmail,
+            customerName: o.customerName || (o.userEmail || "").split("@")[0],
+            productName: o.productName,
+            receipt: o.receipt || "—",
+            deliveryLink: linkVal
+          }),
+          notifyTelegram(`✅ تم التسليم الفوري بنقرة واحدة
+العميل: ${o.customerName || o.userEmail}
+المنتج: ${o.productName}
+الإيصال: ${o.receipt || "—"}
+${delMsg}`)
+        ]);
+
+        const customerMsg = `أهلاً بك من ${state.settings.storeName}!\nتم اعتماد طلبك: ${o.productName}\nرقم الإيصال: ${o.receipt || "—"}\n${delMsg}`;
+        try { await navigator.clipboard?.writeText(customerMsg); } catch {}
+        showToast(
+          mailRes.ok
+            ? "⚡ تم الاعتماد + إرسال البريد + تنبيه تيليجرام ونسخ رسالة العميل"
+            : "⚡ تم الاعتماد + تنبيه تيليجرام ونسخ رسالة العميل",
+          "success"
+        );
+      } catch (err) {
+        console.error("One-click fulfill error:", err);
+        showToast("تعذر إتمام التسليم الفوري، حاول مرة أخرى", "error");
+        btn.disabled = false;
+        btn.textContent = origTxt;
+      }
     });
   });
 
@@ -1763,6 +1869,11 @@ function renderSettingsSection(mount) {
           <input type="text" id="setAnnText" class="input ${s.announcementEnabled ? "" : "hidden"}" value="${esc(s.announcementText || "")}" placeholder="مثال: تمت إضافة ملخصات الفصل الجديد الآن" />
 
           <label class="switch-row">
+            <span class="switch-text"><strong>إظهار شارة عدد مرات الشراء (التوثيق الاجتماعي)</strong><small>تشغيل أو إطفاء شارة «تم التسليم لـ X عميل» على جميع بطاقات المنتجات</small></span>
+            <span class="switch"><input type="checkbox" id="setShowSalesProof" ${s.showSalesProof !== false ? "checked" : ""} /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="switch-row">
             <span class="switch-text"><strong>وضع الصيانة المؤقت</strong><small>يخفي المتجر عن الزوار مع بقاء لوحة المطور مفتوحة لك</small></span>
             <span class="switch"><input type="checkbox" id="setMaint" ${s.maintenance ? "checked" : ""} /><span class="switch-track"></span></span>
           </label>
@@ -1879,6 +1990,7 @@ function renderSettingsSection(mount) {
         heroSubtitle: $("setHeroSubtitle")?.value.trim() || DEFAULT_SETTINGS.heroSubtitle,
         announcementEnabled: Boolean($("setAnnEnabled")?.checked),
         announcementText: $("setAnnText")?.value.trim() || "",
+        showSalesProof: Boolean($("setShowSalesProof")?.checked),
         maintenance: Boolean($("setMaint")?.checked)
       };
       await setDoc(doc(db, "settings", "store"), payload, { merge: true });

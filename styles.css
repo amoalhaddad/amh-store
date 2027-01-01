@@ -1948,3 +1948,77 @@ button, input, select, textarea { font-family: inherit; }
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.75); }
 }
+
+
+/* =====================================================================
+   V24: Apple Pay Quick Buy, Sales Proof Badge & One-Click Fulfillment
+   ===================================================================== */
+.sales-proof-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-secondary, #475569);
+  background: var(--surface-subtle, #f1f3f6);
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-bottom: 8px;
+  width: fit-content;
+}
+.sales-proof-badge strong {
+  color: var(--ink, #0f172a);
+  font-weight: 700;
+}
+.sales-proof-badge svg {
+  color: var(--success, #059669);
+  flex-shrink: 0;
+}
+
+.btn-apple-pay {
+  width: 100%;
+  margin-top: 10px;
+  background: #000000;
+  color: #ffffff;
+  border: 1px solid #000000;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm, 10px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: opacity 0.16s ease, transform 0.14s ease;
+}
+.btn-apple-pay:hover:not(:disabled) {
+  background: #1a1a1a;
+  color: #ffffff;
+  border-color: #1a1a1a;
+  opacity: 0.94;
+}
+[data-theme="dark"] .btn-apple-pay {
+  background: #ffffff;
+  color: #000000;
+  border-color: #ffffff;
+}
+[data-theme="dark"] .btn-apple-pay:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #000000;
+  border-color: #e2e8f0;
+}
+
+.btn-oneclick-fulfill {
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #ffffff;
+  border: none;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+}
+.btn-oneclick-fulfill:hover:not(:disabled) {
+  background: linear-gradient(135deg, #047857, #065f46);
+  color: #ffffff;
+}
