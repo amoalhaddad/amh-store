@@ -1266,23 +1266,48 @@ function roundRect(ctx, x, y, w, h, r) {
 /* =====================================================================
    3. إدارة الطلبات والتسليم التلقائي
    ===================================================================== */
+function formatOrderAge(ts) {
+  if (!ts) return { text: "غير محدد", cls: "" };
+  const diffMs = Math.max(0, Date.now() - Number(ts));
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return { text: "الآن", cls: "is-fresh" };
+  if (mins < 60) return { text: `قبل ${mins} د`, cls: mins < 30 ? "is-fresh" : "is-warn" };
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return { text: `قبل ${hrs} س`, cls: hrs < 2 ? "is-warn" : "is-urgent" };
+  const days = Math.floor(hrs / 24);
+  return { text: `قبل ${days} يوم`, cls: "is-urgent" };
+}
+
 function renderOrdersSection(mount) {
   const q = adm.ordSearch.toLowerCase();
+  const incompleteCount = state.orders.filter((o) => o.status !== "مكتمل" && o.status !== "ملغي").length;
   const filtered = state.orders.filter((o) => {
-    if (adm.ordStatusFilter !== "الكل" && o.status !== adm.ordStatusFilter) return false;
+    if (adm.ordStatusFilter === "__incomplete__") {
+      if (o.status === "مكتمل" || o.status === "ملغي") return false;
+    } else if (adm.ordStatusFilter !== "الكل" && o.status !== adm.ordStatusFilter) {
+      return false;
+    }
     if (q) {
-      const hay = `${o.productName || ""} ${o.userEmail || ""} ${o.receipt || ""}`.toLowerCase();
+      const hay = `${o.productName || ""} ${o.userEmail || ""} ${o.receipt || ""} ${o.customerName || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
+  const statTabs = [
+    { key: "__incomplete__", label: `غير مكتملة (${incompleteCount})` },
+    { key: "الكل", label: `الكل (${state.orders.length})` },
+    { key: "قيد المراجعة", label: "قيد المراجعة" },
+    { key: "مكتمل", label: "مكتمل" },
+    { key: "ملغي", label: "ملغي" }
+  ];
+
   mount.innerHTML = `
     <div class="panel">
       <div class="table-toolbar">
         <div class="cat-pills">
-          ${["الكل", "قيد المراجعة", "مكتمل", "ملغي"].map((s) => `
-            <button type="button" class="cat-pill ${adm.ordStatusFilter === s ? "active" : ""}" data-ord-stat="${s}">${s}</button>
+          ${statTabs.map((t) => `
+            <button type="button" class="cat-pill ${adm.ordStatusFilter === t.key ? "active" : ""}" data-ord-stat="${t.key}">${t.label}</button>
           `).join("")}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1312,6 +1337,11 @@ function renderOrdersSection(mount) {
                     <span>• إيصال: <strong>${esc(o.receipt || "—")}</strong></span>
                     <button type="button" class="btn-link" data-copy-txt="${esc(o.receipt || "")}">نسخ</button>
                     <span>• ${formatDate(o.createdAt)}</span>
+                    ${(() => {
+                      const isPending = o.status !== "مكتمل" && o.status !== "ملغي";
+                      const age = formatOrderAge(o.createdAt);
+                      return `<span class="order-age-pill ${isPending ? age.cls : ""}">${isPending ? `<span class="pulse-dot"></span>` : ""}⏱ ${age.text}</span>`;
+                    })()}
                   </div>
                   ${o.giftTo ? `<div style="margin-top:4px;"><span class="badge badge-accent">هدية إلى: ${esc(o.giftTo)}</span></div>` : ""}
                   ${o.note ? `<div style="margin-top:4px;font-size:0.8rem;color:var(--ink-secondary);">ملاحظة العميل: ${esc(o.note)}</div>` : ""}

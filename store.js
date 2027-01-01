@@ -614,6 +614,10 @@ export function renderStore() {
               <button type="button" class="btn btn-primary btn-sm" data-buy-now="${esc(p.id)}">شراء الآن</button>
             </div>
           </div>
+          <div class="trust-pay-badge" title="دفع إلكتروني مشفّر وآمن">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>رابط دفع موثّق • SSL / Paylink</span>
+          </div>
         </div>
       </article>
     `;
@@ -934,7 +938,8 @@ function handleCheckoutCart() {
     `\nالإجمالي: ${fmtPrice(total)}`;
 
   box.innerHTML = `
-    <div style="font-size:0.78rem;color:var(--ink-muted);line-height:1.5;">أتمم الدفع عبر الرابط التالي، ثم اضغط «تأكيد الدفع وإرسال الإيصال»:</div>
+    <div style="font-size:0.78rem;color:var(--ink-muted);line-height:1.5;">أتمم الدفع عبر الرابط الموثّق التالي، ثم اضغط «تأكيد الدفع وإرسال الإيصال»:</div>
+    <div class="trust-pay-badge is-block"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>اتصال مشفّر SSL • بوابة Paylink المعتمدة</span></div>
     ${payButtons}
     <button type="button" id="goSubmitReceiptBtn" class="btn" style="width:100%;">تأكيد الدفع وإرسال الإيصال</button>
     <a href="${esc(tgLink(tgText))}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" style="width:100%;">أو إرسال ملخص الطلب عبر تيليجرام</a>
@@ -954,6 +959,50 @@ function handleCheckoutCart() {
 /* =====================================================================
    المكتبة الرقمية وطلبات العميل والإيصالات
    ===================================================================== */
+const FAST_CHECKOUT_KEY = "amh_fast_checkout_v1";
+
+function loadFastCheckoutData() {
+  try {
+    const raw = localStorage.getItem(FAST_CHECKOUT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+
+function saveFastCheckoutData(data) {
+  try {
+    localStorage.setItem(FAST_CHECKOUT_KEY, JSON.stringify({
+      name: data.name || "",
+      phone: data.phone || "",
+      email: data.email || "",
+      updatedAt: Date.now()
+    }));
+  } catch {}
+}
+
+function applyFastCheckoutPrefill() {
+  const saved = loadFastCheckoutData();
+  const nameEl = $("ordCustomerName");
+  const phoneEl = $("ordCustomerPhone");
+  const banner = $("fastCheckoutBanner");
+  let usedCache = false;
+
+  if (nameEl) {
+    const val = saved?.name || getCustomerDisplayName() || "";
+    if (!nameEl.value.trim() && val) {
+      nameEl.value = val;
+      if (saved?.name) usedCache = true;
+    }
+  }
+  if (phoneEl) {
+    const val = saved?.phone || state.userProfile?.whatsapp || "";
+    if (!phoneEl.value.trim() && val) {
+      phoneEl.value = val;
+      if (saved?.phone) usedCache = true;
+    }
+  }
+  if (banner) banner.classList.toggle("hidden", !usedCache);
+}
+
 function switchOrdersTab(tab) {
   const isSubmit = tab === "submit";
   $("ordTabList")?.classList.toggle("active", !isSubmit);
@@ -961,7 +1010,10 @@ function switchOrdersTab(tab) {
   $("ordersListPane")?.classList.toggle("hidden", isSubmit);
   $("ordersSubmitPane")?.classList.toggle("hidden", !isSubmit);
 
-  if (isSubmit) populateOrderProductSelect();
+  if (isSubmit) {
+    populateOrderProductSelect();
+    applyFastCheckoutPrefill();
+  }
 }
 
 function populateOrderProductSelect() {
@@ -1457,6 +1509,14 @@ function bindGlobalEvents() {
     }
   });
 
+  on("clearFastCheckoutBtn", "click", () => {
+    try { localStorage.removeItem(FAST_CHECKOUT_KEY); } catch {}
+    if ($("ordCustomerName")) $("ordCustomerName").value = "";
+    if ($("ordCustomerPhone")) $("ordCustomerPhone").value = "";
+    $("fastCheckoutBanner")?.classList.add("hidden");
+    showToast("تم مسح بيانات التعبئة التلقائية", "info");
+  });
+
   on("submitOrderForm", "submit", async (e) => {
     e.preventDefault();
     if (!requireVerifiedUser()) return;
@@ -1477,12 +1537,14 @@ function bindGlobalEvents() {
         ? Number(prefillOrderData.amount) || 0
         : (Number(prodObj?.price) || 0);
 
-      const customerName = getCustomerDisplayName();
+      const customerName = ($("ordCustomerName")?.value.trim()) || getCustomerDisplayName();
+      const customerWhatsapp = ($("ordCustomerPhone")?.value.trim()) || state.userProfile?.whatsapp || "";
+      saveFastCheckoutData({ name: customerName, phone: customerWhatsapp, email: state.currentUser.email });
       await addDoc(collection(db, "orders"), {
         userId: state.currentUser.uid,
         userEmail: state.currentUser.email,
         customerName,
-        customerWhatsapp: state.userProfile?.whatsapp || "",
+        customerWhatsapp,
         productId: prodObj?.id || "",
         productName,
         amount,

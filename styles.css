@@ -1857,3 +1857,94 @@ button, input, select, textarea { font-family: inherit; }
 @media (max-width: 480px) {
   .otp-digit { width: 38px; height: 46px; font-size: 1.1rem; }
 }
+
+
+/* =====================================================================
+   V23: Trust Badge, Fast Checkout Hint & Admin Live Order Pulse
+   ===================================================================== */
+.trust-pay-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #0f766e;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: 999px;
+  padding: 3px 9px;
+  margin-top: 8px;
+  width: fit-content;
+}
+[data-theme="dark"] .trust-pay-badge {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+.trust-pay-badge.is-block {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 6px 10px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+
+.fast-checkout-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.09);
+  border: 1px solid rgba(59, 130, 246, 0.24);
+  color: var(--ink-primary, #111827);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+[data-theme="dark"] .fast-checkout-banner {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+.order-age-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.12);
+  color: var(--ink-secondary, #475569);
+}
+.order-age-pill.is-fresh {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+.order-age-pill.is-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+.order-age-pill.is-urgent {
+  background: rgba(239, 68, 68, 0.15);
+  color: #b91c1c;
+}
+[data-theme="dark"] .order-age-pill.is-fresh { color: #34d399; }
+[data-theme="dark"] .order-age-pill.is-warn { color: #fbbf24; }
+[data-theme="dark"] .order-age-pill.is-urgent { color: #f87171; }
+
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  animation: amhPulse 1.6s infinite;
+}
+@keyframes amhPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}

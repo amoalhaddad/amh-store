@@ -501,6 +501,7 @@
         <div class="summary-line"><span>عدد المنتجات</span><span id="cartTotalQty">0</span></div>
         <div class="summary-line total"><span>الإجمالي</span><span id="cartTotalPrice">0 ريال</span></div>
         <button type="button" id="checkoutCartBtn" class="btn btn-primary btn-lg" style="width:100%;">إتمام الطلب</button>
+        <div class="trust-pay-badge is-block"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>روابط دفع موثّقة ومشفّرة SSL / Paylink</span></div>
         <div id="cartPayLinks" class="pay-links-stack hidden"></div>
         <button type="button" id="clearCartBtn" class="btn btn-ghost btn-sm" style="color:var(--danger);align-self:center;">إفراغ السلة</button>
       </div>
@@ -539,6 +540,10 @@
 
       <div id="ordersSubmitPane" class="hidden">
         <form id="submitOrderForm">
+          <div id="fastCheckoutBanner" class="fast-checkout-banner hidden">
+            <span>⚡ تمت التعبئة التلقائية لبياناتك للطلب السريع</span>
+            <button type="button" id="clearFastCheckoutBtn" class="btn-link" style="font-size:0.74rem;">مسح المحفوظ</button>
+          </div>
           <div class="field">
             <label for="ordProductSelect">المنتج</label>
             <select id="ordProductSelect" class="select"></select>
@@ -546,6 +551,16 @@
           <div class="field hidden" id="ordCustomProdWrap">
             <label for="ordCustomProduct">اكتب اسم المنتج</label>
             <input type="text" id="ordCustomProduct" class="input" placeholder="مثال: باقة ملخصات القانون" />
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="ordCustomerName">الاسم</label>
+              <input type="text" id="ordCustomerName" class="input" placeholder="اسمك الكامل" />
+            </div>
+            <div class="field">
+              <label for="ordCustomerPhone">رقم الجوال / الواتساب</label>
+              <input type="tel" id="ordCustomerPhone" class="input" placeholder="05XXXXXXXX" style="direction:ltr;text-align:left;" />
+            </div>
           </div>
           <div class="form-grid-2">
             <div class="field">
