@@ -22,13 +22,14 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=28";
+} from "./firebase-config.js?v=30";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
    ===================================================================== */
 export const DEFAULT_SETTINGS = {
   storeName: "متجر AMH",
+  storeLogo: "",
   storeSubtitle: "منتجات رقمية فورية",
   telegramHandle: "A_mh2",
   announcementEnabled: false,
@@ -398,7 +399,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=28")
+    adminInitPromise = import("./admin.js?v=30")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -448,6 +449,22 @@ export function renderSettingsToStore() {
   const handle = tgHandle();
 
   document.title = `${name} | ${sub}`;
+
+  // تطبيق شعار المتجر على كل الأماكن والأيقونة
+  const logoSrc = safeUrl(s.storeLogo, true);
+  document.querySelectorAll(".brand-mark").forEach((el) => {
+    if (logoSrc) {
+      el.classList.add("has-logo");
+      el.innerHTML = `<img src="${esc(logoSrc)}" alt="${esc(name)}" />`;
+    } else {
+      el.classList.remove("has-logo");
+      el.textContent = "AMH";
+    }
+  });
+  const fav = $("siteFavicon");
+  if (fav) fav.href = logoSrc || "logo.png";
+  const appleIcon = $("siteAppleIcon");
+  if (appleIcon) appleIcon.href = logoSrc || "logo.png";
   if ($("headerStoreName")) $("headerStoreName").textContent = name;
   if ($("mobDrawerStoreName")) $("mobDrawerStoreName").textContent = name;
   if ($("headerStoreSub")) $("headerStoreSub").textContent = sub;
@@ -668,6 +685,12 @@ export function renderStore() {
             <div class="sales-proof-badge">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               <span>تم التسليم لـ <strong>${salesCount.toLocaleString("en-US")}</strong> عميل</span>
+            </div>
+          ` : ""}
+          ${safeUrl(p.demoUrl, false) ? `
+            <div class="card-demo-pill">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span>تجربة مجانية متاحة</span>
             </div>
           ` : ""}
           <p class="product-desc">${esc(p.description || "")}</p>
@@ -1016,8 +1039,14 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
           </button>
           <div class="pp-actions-row">
             <button type="button" id="ppAddCartBtn" class="btn btn-lg">إضافة للسلة</button>
-            ${demoUrl ? `<a href="${esc(demoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-lg">معاينة تجريبية</a>` : ""}
           </div>
+          ${demoUrl ? `
+            <a href="${esc(demoUrl)}" target="_blank" rel="noopener noreferrer" class="btn-demo-highlight">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span>جرّب النسخة المجانية الآن</span>
+              <span class="demo-free-pill">مجاني</span>
+            </a>
+          ` : ""}
           <a href="${esc(tgLink(`السلام عليكم، عندي استفسار عن المنتج: ${p.title} (${fmtPrice(price)})`))}" target="_blank" rel="noopener noreferrer" class="btn btn-ask-product">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span>عندك سؤال عن هذا المنتج؟ تواصل معنا مباشرة</span>

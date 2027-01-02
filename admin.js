@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=28";
+} from "./firebase-config.js?v=30";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -30,7 +30,7 @@ import {
   sendBrandedEmail,
   notifyTelegram,
   getProductSalesCount
-} from "./store.js?v=28";
+} from "./store.js?v=30";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -52,6 +52,7 @@ const adm = {
   draftFaqs: [],
   draftCoupons: [],
   draftTrustItems: [],
+  draftStoreLogo: "",
   auditLogs: loadJson("amh_admin_audit", []),
   soundEnabled: loadJson("amh_admin_sound", true),
   seenPendingIds: new Set(),
@@ -1821,6 +1822,7 @@ function renderSettingsSection(mount) {
   adm.draftTrustItems = Array.isArray(s.trustItems)
     ? s.trustItems.map((t) => ({ icon: t.icon || "shield", title: t.title || "", subtitle: t.subtitle || "" }))
     : DEFAULT_SETTINGS.trustItems.map((t) => ({ ...t }));
+  adm.draftStoreLogo = safeUrl(s.storeLogo, true) || "";
 
   const issues = computeProductIssues();
   const payloadKb = Math.round(JSON.stringify(state.products).length / 1024);
@@ -1835,6 +1837,25 @@ function renderSettingsSection(mount) {
         </div>
       </div>
       <form id="cmsSettingsForm">
+        <div class="logo-settings-box">
+          <div class="logo-preview-thumb" id="setLogoPreview">
+            ${adm.draftStoreLogo ? `<img src="${esc(adm.draftStoreLogo)}" alt="شعار المتجر" />` : "AMH"}
+          </div>
+          <div class="logo-settings-controls">
+            <strong style="font-size:0.88rem;">شعار المتجر وأيقونة المشاركة (واتساب / التطبيق)</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                رفع شعار من جهازك
+                <input type="file" id="setLogoFile" accept="image/*" class="hidden" />
+              </label>
+              <button type="button" id="setLogoClearBtn" class="btn btn-sm btn-danger-soft ${adm.draftStoreLogo ? "" : "hidden"}">حذف الشعار</button>
+              <button type="button" id="dlLogoPngBtn" class="btn btn-sm">تحميل logo.png</button>
+              <button type="button" id="dlOgCoverBtn" class="btn btn-sm">تحميل og-cover.png لواتساب</button>
+            </div>
+            <input type="url" id="setLogoUrl" class="input" style="min-height:36px;font-size:0.8rem;direction:ltr;text-align:left;" placeholder="أو الصق رابط صورة شعار مباشر https://..." value="${adm.draftStoreLogo && !adm.draftStoreLogo.startsWith("data:") ? esc(adm.draftStoreLogo) : ""}" />
+            <div class="logo-export-note">رفع الشعار هنا يغيّر شعار الموقع والأيقونة فوراً. ولتحديث صورة معاينة الرابط في <strong>واتساب وتيليجرام</strong> بشعارك الجديد، اضغط «تحميل og-cover.png» و«تحميل logo.png» وارفعهما في GitHub مكان الملفين القديمين.</div>
+          </div>
+        </div>
         <div class="form-grid-3">
           <div class="field">
             <label for="setStoreName">اسم المتجر</label>
@@ -2024,6 +2045,50 @@ function renderSettingsSection(mount) {
     </div>
   `;
 
+  const refreshLogoPreview = () => {
+    const prev = $("setLogoPreview");
+    if (prev) {
+      prev.innerHTML = adm.draftStoreLogo ? `<img src="${esc(adm.draftStoreLogo)}" alt="شعار المتجر" />` : "AMH";
+    }
+    $("setLogoClearBtn")?.classList.toggle("hidden", !adm.draftStoreLogo);
+  };
+
+  on("setLogoFile", "change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      showToast("جاري تجهيز الشعار...", "info");
+      adm.draftStoreLogo = await compressImage(file, { maxWidth: 420, quality: 0.84, maxChars: 150000 });
+      if ($("setLogoUrl")) $("setLogoUrl").value = "";
+      refreshLogoPreview();
+      showToast("تم تجهيز الشعار — اضغط «حفظ إعدادات المتجر» لتطبيقه", "success");
+    } catch (err) {
+      showToast(err.message || "تعذر قراءة صورة الشعار", "error");
+    }
+  });
+
+  on("setLogoUrl", "input", (e) => {
+    const u = safeUrl(e.target.value, false);
+    if (u) {
+      adm.draftStoreLogo = u;
+      refreshLogoPreview();
+    } else if (!e.target.value.trim()) {
+      adm.draftStoreLogo = "";
+      refreshLogoPreview();
+    }
+  });
+
+  on("setLogoClearBtn", "click", () => {
+    adm.draftStoreLogo = "";
+    if ($("setLogoUrl")) $("setLogoUrl").value = "";
+    refreshLogoPreview();
+    showToast("تمت إزالة الشعار — اضغط «حفظ إعدادات المتجر» للتأكيد");
+  });
+
+  on("dlLogoPngBtn", "click", () => exportStoreBrandImage("logo"));
+  on("dlOgCoverBtn", "click", () => exportStoreBrandImage("og"));
+
   on("setAnnEnabled", "change", (e) => $("setAnnText")?.classList.toggle("hidden", !e.target.checked));
   on("setSoundToggle", "change", (e) => {
     adm.soundEnabled = e.target.checked;
@@ -2038,6 +2103,7 @@ function renderSettingsSection(mount) {
     try {
       const payload = {
         storeName: $("setStoreName")?.value.trim() || DEFAULT_SETTINGS.storeName,
+        storeLogo: adm.draftStoreLogo || "",
         storeSubtitle: $("setStoreSub")?.value.trim() || DEFAULT_SETTINGS.storeSubtitle,
         telegramHandle: ($("setTgHandle")?.value.trim() || "A_mh2").replace(/^@+/, ""),
         heroEyebrow: $("setHeroEyebrow")?.value.trim() || DEFAULT_SETTINGS.heroEyebrow,
@@ -2133,6 +2199,95 @@ function renderSettingsSection(mount) {
     saveJson("amh_admin_audit", []);
     renderSettingsSection(mount);
   });
+}
+
+function exportStoreBrandImage(kind) {
+  const isOg = kind === "og";
+  const w = isOg ? 1200 : 512;
+  const h = isOg ? 630 : 512;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, "#0f172a");
+  grad.addColorStop(1, "#1e3a8a");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const storeName = $("setStoreName")?.value.trim() || state.settings.storeName || "متجر AMH";
+  const storeSub = $("setStoreSub")?.value.trim() || state.settings.storeSubtitle || "منتجات رقمية فورية";
+
+  const finishDownload = () => {
+    const a = document.createElement("a");
+    a.href = c.toDataURL("image/png");
+    a.download = isOg ? "og-cover.png" : "logo.png";
+    a.click();
+    showToast(isOg ? "تم تحميل og-cover.png — ارفعه في GitHub لتحديث صورة واتساب" : "تم تحميل logo.png — ارفعه في GitHub لتحديث أيقونة التطبيق", "success");
+  };
+
+  const drawTextOverlay = () => {
+    if (!isOg) return finishDownload();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 60px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(storeName, w / 2, 375);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 32px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(storeSub, w / 2, 440);
+
+    ctx.fillStyle = "#34d399";
+    ctx.font = "600 26px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText("Apple Pay  •  مدى  •  تسليم رقمي فوري", w / 2, 525);
+    finishDownload();
+  };
+
+  if (isOg) {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    roundRect(ctx, 44, 44, w - 88, h - 88, 36);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(96, 165, 250, 0.45)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  const logoSrc = adm.draftStoreLogo || "";
+  if (logoSrc) {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (isOg) {
+        const sz = 180;
+        ctx.save();
+        roundRect(ctx, (w - sz) / 2, 102, sz, sz, 36);
+        ctx.clip();
+        const r = Math.max(sz / img.width, sz / img.height);
+        ctx.drawImage(img, (w - img.width * r) / 2, 102 + (sz - img.height * r) / 2, img.width * r, img.height * r);
+        ctx.restore();
+        drawTextOverlay();
+      } else {
+        const r = Math.max(w / img.width, h / img.height);
+        ctx.drawImage(img, (w - img.width * r) / 2, (h - img.height * r) / 2, img.width * r, img.height * r);
+        finishDownload();
+      }
+    };
+    img.onerror = () => {
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = isOg ? "800 84px sans-serif" : "800 148px sans-serif";
+      ctx.fillText("AMH", w / 2, isOg ? 225 : 300);
+      drawTextOverlay();
+    };
+    img.src = logoSrc;
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.font = isOg ? "800 84px sans-serif" : "800 148px sans-serif";
+    ctx.fillText("AMH", w / 2, isOg ? 225 : 300);
+    drawTextOverlay();
+  }
 }
 
 function renderTrustEditor() {
