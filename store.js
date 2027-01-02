@@ -27,7 +27,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=39";
+} from "./firebase-config.js?v=41";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -47,6 +47,8 @@ export const DEFAULT_SETTINGS = {
   showSalesProof: true,
   liveTickerEnabled: true,
   showKeyStockBadge: true,
+  accentColor: "#2563eb",
+  cardRadius: "rounded",
   coupons: [],
   cartRewardEnabled: true,
   cartRewardThreshold: 50,
@@ -86,6 +88,7 @@ export const state = {
   orders: [],
   customers: [],
   abandonedCarts: [],
+  restockAlerts: [],
   settings: { ...DEFAULT_SETTINGS },
   wishlist: loadJson("amh_wishlist_v1", []),
   cart: loadJson("amh_cart", []),
@@ -114,6 +117,10 @@ let adminInitPromise = null;
 let adminSubscribers = [];
 let abandonedUnsub = null;
 let customersUnsub = null;
+let restockUnsub = null;
+let flashSaleTimer = null;
+let activeFreebieProduct = null;
+let activeRestockProduct = null;
 let profileUnsub = null;
 let resendCooldown = 0;
 let resendTimer = null;
@@ -424,7 +431,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=39")
+    adminInitPromise = import("./admin.js?v=41")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -467,7 +474,32 @@ export function applyTheme(theme) {
 /* =====================================================================
    تطبيق محتوى المتجر الحي (Live CMS)
    ===================================================================== */
+export function applyStoreAppearance(accentColor, cardRadius) {
+  const root = document.documentElement;
+  const col = /^#[0-9a-f]{6}$/i.test(String(accentColor || "").trim()) ? String(accentColor).trim() : "";
+  if (col) {
+    root.style.setProperty("--accent", col);
+    const r = parseInt(col.slice(1, 3), 16);
+    const g = parseInt(col.slice(3, 5), 16);
+    const b = parseInt(col.slice(5, 7), 16);
+    root.style.setProperty("--accent-soft", `rgba(${r}, ${g}, ${b}, 0.12)`);
+  } else {
+    root.style.removeProperty("--accent");
+    root.style.removeProperty("--accent-soft");
+  }
+  const radMap = {
+    sharp: { sm: "6px", md: "8px", lg: "10px" },
+    rounded: { sm: "10px", md: "14px", lg: "20px" },
+    soft: { sm: "14px", md: "20px", lg: "28px" }
+  };
+  const chosen = radMap[cardRadius] || radMap.rounded;
+  root.style.setProperty("--radius-sm", chosen.sm);
+  root.style.setProperty("--radius", chosen.md);
+  root.style.setProperty("--radius-lg", chosen.lg);
+}
+
 export function renderSettingsToStore() {
+  applyStoreAppearance(state.settings.accentColor, state.settings.cardRadius);
   const s = state.settings;
   const name = s.storeName || DEFAULT_SETTINGS.storeName;
   const sub = s.storeSubtitle || DEFAULT_SETTINGS.storeSubtitle;
@@ -609,6 +641,80 @@ export function getProductSalesCount(p) {
   ).length;
   const boost = Math.max(0, Number(p.salesCountBoost) || 0);
   return realCount + boost;
+}
+
+export function isFreebieProduct(p) {
+  return Boolean(p && Number(p.price) === 0);
+}
+
+export function isProductOutOfStock(p) {
+  if (!p || isFreebieProduct(p)) return false;
+  const hasDeliveryLink = Boolean(safeUrl(p.defaultDeliveryLink, false));
+  if (hasDeliveryLink) return false;
+  if (Array.isArray(p.licenseKeys) && p.licenseKeys.length > 0) {
+    return !p.licenseKeys.some((k) => k && !k.used && String(k.code || "").trim());
+  }
+  return false;
+}
+
+export function getActiveFlashSaleEnd(p) {
+  if (!p || !p.flashSaleEnabled || !p.flashSaleEndsAt) return 0;
+  const end = Number(p.flashSaleEndsAt) || 0;
+  return end > Date.now() ? end : 0;
+}
+
+function formatCountdownText(endTs) {
+  const diff = Math.max(0, Math.floor((endTs - Date.now()) / 1000));
+  if (diff <= 0) return "";
+  const d = Math.floor(diff / 86400);
+  const h = Math.floor((diff % 86400) / 3600);
+  const m = Math.floor((diff % 3600) / 60);
+  const s = diff % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return d > 0 ? `${d}ي ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+
+export function refreshFlashSaleCountdowns() {
+  const nodes = document.querySelectorAll("[data-flash-end]");
+  if (!nodes.length) return;
+  nodes.forEach((el) => {
+    const endTs = Number(el.getAttribute("data-flash-end")) || 0;
+    const txt = formatCountdownText(endTs);
+    if (!txt) {
+      el.classList.add("hidden");
+    } else {
+      const span = el.querySelector("[data-flash-val]");
+      if (span) span.textContent = txt;
+    }
+  });
+}
+
+function ensureFlashSaleTicker() {
+  if (flashSaleTimer) return;
+  flashSaleTimer = setInterval(refreshFlashSaleCountdowns, 1000);
+}
+
+export function openFreebieModal(p) {
+  if (!p) return;
+  activeFreebieProduct = p;
+  if ($("freebieProductLabel")) $("freebieProductLabel").textContent = p.title || "منتج مجاني";
+  if ($("freebieEmail")) $("freebieEmail").value = state.currentUser?.email || "";
+  if ($("freebieName")) $("freebieName").value = state.currentUser ? getCustomerDisplayName() : "";
+  $("freebieForm")?.classList.remove("hidden");
+  $("freebieResultBox")?.classList.add("hidden");
+  openModal("freebieModal");
+}
+
+export function openRestockModal(p) {
+  if (!p) return;
+  activeRestockProduct = p;
+  if ($("restockProductLabel")) {
+    $("restockProductLabel").textContent = `أكواد «${p.title}» نفذت حالياً. اترك رقم واتسابك أو بريدك وسنبلغك فور توفر دفعة جديدة.`;
+  }
+  if ($("restockContact")) {
+    $("restockContact").value = state.userProfile?.whatsapp || state.currentUser?.email || "";
+  }
+  openModal("restockModal");
 }
 
 export function getAvailableKeysCount(p) {
@@ -848,6 +954,12 @@ export function renderStore() {
               <span>تجربة مجانية متاحة</span>
             </div>
           ` : ""}
+          ${getActiveFlashSaleEnd(p) ? `
+            <div class="flash-sale-pill" data-flash-end="${getActiveFlashSaleEnd(p)}">
+              <span>⏱ ينتهي العرض خلال</span>
+              <strong data-flash-val>${formatCountdownText(getActiveFlashSaleEnd(p))}</strong>
+            </div>
+          ` : ""}
           <p class="product-desc">${esc(p.description || "")}</p>
           <div class="product-footer">
             <div class="price-block">
@@ -861,10 +973,16 @@ export function renderStore() {
               <button type="button" class="btn btn-sm" data-open-pd="${esc(p.id)}">التفاصيل</button>
             </div>
           </div>
-          <button type="button" class="btn-apple-pay" data-buy-now="${esc(p.id)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3"/></svg>
-            <span>شراء سريع بـ Apple Pay / مدى</span>
-          </button>
+          ${isFreebieProduct(p) ? `
+            <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;" data-claim-free="${esc(p.id)}">🎁 احصل عليه مجاناً</button>
+          ` : isProductOutOfStock(p) ? `
+            <button type="button" class="btn btn-restock-alert" style="width:100%;margin-top:10px;" data-restock-alert="${esc(p.id)}">🔔 نفذت الأكواد — أبلغني عند التوفر</button>
+          ` : `
+            <button type="button" class="btn-apple-pay" data-buy-now="${esc(p.id)}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3"/></svg>
+              <span>شراء سريع بـ Apple Pay / مدى</span>
+            </button>
+          `}
           <div class="trust-pay-badge" title="دفع إلكتروني مشفّر وآمن">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             <span>رابط دفع موثّق • SSL / Paylink</span>
@@ -903,6 +1021,24 @@ export function renderStore() {
       if (p) buyProductNow(p);
     });
   });
+
+  grid.querySelectorAll("[data-claim-free]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const p = state.products.find((x) => x.id === btn.getAttribute("data-claim-free"));
+      if (p) openFreebieModal(p);
+    });
+  });
+
+  grid.querySelectorAll("[data-restock-alert]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const p = state.products.find((x) => x.id === btn.getAttribute("data-restock-alert"));
+      if (p) openRestockModal(p);
+    });
+  });
+
+  ensureFlashSaleTicker();
 
   if (state.deepLinkProductId) {
     const target = state.products.find((p) => p.id === state.deepLinkProductId && !p.hidden);
@@ -1194,17 +1330,30 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
           ${specs.map((sp) => `<span class="spec-chip">${esc(sp.label)}: <strong>${esc(sp.value)}</strong></span>`).join("")}
         </div>
 
+        ${getActiveFlashSaleEnd(p) ? `
+          <div class="flash-sale-banner" data-flash-end="${getActiveFlashSaleEnd(p)}">
+            <span>🔥 عرض مؤقت — ينتهي خلال:</span>
+            <strong data-flash-val>${formatCountdownText(getActiveFlashSaleEnd(p))}</strong>
+          </div>
+        ` : ""}
+
         <div class="pd-price-box">
-          <span class="price-now">${Math.round(price).toLocaleString("en-US")}<small> ريال</small></span>
+          <span class="price-now">${isFreebieProduct(p) ? "مجاني 🎁" : `${Math.round(price).toLocaleString("en-US")}<small> ريال</small>`}</span>
           ${oldPrice > price ? `<span class="price-old">${fmtPrice(oldPrice)}</span>` : ""}
-          ${oldPrice > price ? `<span class="badge badge-success">توفير ${fmtPrice(oldPrice - price)}</span>` : ""}
+          ${oldPrice > price && !isFreebieProduct(p) ? `<span class="badge badge-success">توفير ${fmtPrice(oldPrice - price)}</span>` : ""}
         </div>
 
         <div class="pp-actions-stack">
-          <button type="button" id="ppBuyNowBtn" class="btn-apple-pay">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3"/></svg>
-            <span>شراء سريع بـ Apple Pay / مدى</span>
-          </button>
+          ${isFreebieProduct(p) ? `
+            <button type="button" id="ppClaimFreeBtn" class="btn btn-primary btn-lg" style="width:100%;">🎁 احصل على المنتج مجاناً</button>
+          ` : isProductOutOfStock(p) ? `
+            <button type="button" id="ppRestockAlertBtn" class="btn btn-lg btn-restock-alert" style="width:100%;">🔔 نفذت الأكواد — أبلغني عند التوفر</button>
+          ` : `
+            <button type="button" id="ppBuyNowBtn" class="btn-apple-pay">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3"/></svg>
+              <span>شراء سريع بـ Apple Pay / مدى</span>
+            </button>
+          `}
           <div class="pp-actions-row">
             <button type="button" id="ppAddCartBtn" class="btn btn-lg">إضافة للسلة</button>
             <button type="button" id="ppGiftToggleBtn" class="btn btn-lg btn-gift-product" aria-expanded="false" aria-controls="ppGiftPanel">
@@ -1453,6 +1602,9 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
   });
 
   on("ppBuyNowBtn", "click", () => buyProductNow(p));
+  on("ppClaimFreeBtn", "click", () => openFreebieModal(p));
+  on("ppRestockAlertBtn", "click", () => openRestockModal(p));
+  ensureFlashSaleTicker();
   on("ppAddCartBtn", "click", () => addToCart(p));
 
   const syncGiftFieldsToCart = ({ giftTo, giftEmail, giftMessage }) => {
@@ -2972,7 +3124,7 @@ function bindGlobalEvents() {
         settleConfirm(false);
         return;
       }
-      ["lightboxModal", "receiptModal", "giftCardModal", "giftRevealModal", "productModal", "wishlistModal", "mobileMenuDrawer", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
+      ["lightboxModal", "receiptModal", "giftCardModal", "freebieModal", "restockModal", "giftRevealModal", "productModal", "wishlistModal", "mobileMenuDrawer", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
     }
   });
 
@@ -3208,6 +3360,71 @@ function bindGlobalEvents() {
   });
 
   // طلب منتج خاص
+  // نموذج استلام المنتج المجاني (Lead Magnet)
+  on("freebieForm", "submit", async (e) => {
+    e.preventDefault();
+    if (!activeFreebieProduct) return;
+    const email = $("freebieEmail")?.value.trim() || "";
+    const name = $("freebieName")?.value.trim() || "";
+    if (!email || !email.includes("@")) return showToast("أدخل بريداً إلكترونياً صحيحاً", "error");
+    const btn = $("freebieSubmitBtn");
+    btn.disabled = true;
+    btn.textContent = "جاري التجهيز...";
+    try {
+      await addDoc(collection(db, "leads"), {
+        email,
+        name,
+        productId: activeFreebieProduct.id,
+        productTitle: activeFreebieProduct.title || "",
+        createdAt: Date.now()
+      }).catch(() => {});
+      notifyTelegram(`🎁 تحميل منتج مجاني جديد\nالمنتج: ${activeFreebieProduct.title}\nالبريد: ${email}${name ? ` (${name})` : ""}`);
+      const link = safeUrl(activeFreebieProduct.defaultDeliveryLink || activeFreebieProduct.demoUrl, false);
+      const resBox = $("freebieResultBox");
+      if (resBox) {
+        resBox.innerHTML = link
+          ? `<div style="padding:12px;border-radius:10px;background:var(--success-soft);color:var(--success);font-size:0.84rem;font-weight:700;margin-bottom:10px;">✓ تم فتح الرابط بنجاح!</div>
+             <a href="${esc(link)}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-lg" style="width:100%;">افتح / حمّل المنتج الآن</a>`
+          : `<div style="padding:12px;border-radius:10px;background:var(--warning-soft);color:var(--warning);font-size:0.84rem;font-weight:600;">تم تسجيل بريدك بنجاح! تواصل معنا على تيليجرام لاستلام رابطك.</div>`;
+        resBox.classList.remove("hidden");
+      }
+      $("freebieForm")?.classList.add("hidden");
+      showToast("تم تجهيز رابط المنتج المجاني!", "success");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "فتح رابط التحميل المجاني";
+    }
+  });
+
+  // نموذج قائمة الانتظار (Restock Alert)
+  on("restockForm", "submit", async (e) => {
+    e.preventDefault();
+    if (!activeRestockProduct) return;
+    const contact = $("restockContact")?.value.trim() || "";
+    if (!contact) return showToast("أدخل رقم الواتساب أو البريد الإلكتروني", "error");
+    const btn = $("restockSubmitBtn");
+    btn.disabled = true;
+    btn.textContent = "جاري التسجيل...";
+    try {
+      await addDoc(collection(db, "restock_alerts"), {
+        productId: activeRestockProduct.id,
+        productTitle: activeRestockProduct.title || "",
+        contact,
+        userEmail: state.currentUser?.email || "",
+        createdAt: Date.now()
+      });
+      notifyTelegram(`🔔 طلب تنبيه توفر أكواد\nالمنتج: ${activeRestockProduct.title}\nالتواصل: ${contact}`);
+      $("restockForm")?.reset();
+      closeModal("restockModal");
+      showToast("تم تسجيلك في قائمة الانتظار — سنبلغك فور التوفر 🔔", "success");
+    } catch {
+      showToast("تعذر التسجيل حالياً، حاول مرة أخرى", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "سجّلني في قائمة الانتظار";
+    }
+  });
+
   on("openCustomReqBtn", "click", () => openModal("customReqModal"));
   on("customReqForm", "submit", (e) => {
     e.preventDefault();
@@ -3279,7 +3496,7 @@ function bindGlobalEvents() {
       const firstName = $("authFirstName")?.value.trim() || "";
       const lastName = $("authLastName")?.value.trim() || "";
       const whatsapp = $("authWhatsapp")?.value.trim() || "";
-      if (!firstName || !lastName) return showErr("يرجى كتابة الاسم الأول والأخير.");
+      if (!firstName) return showErr("يرجى كتابة الاسم الأول.");
       if (pass.length < 6) return showErr("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
       const btn = $("authSubmitBtn");
       btn.disabled = true; btn.textContent = "جاري إنشاء الحساب...";
@@ -3332,7 +3549,7 @@ function bindGlobalEvents() {
     const firstName = $("accFirstName")?.value.trim() || "";
     const lastName = $("accLastName")?.value.trim() || "";
     const whatsapp = $("accWhatsapp")?.value.trim() || "";
-    if (!firstName || !lastName) return showToast("أدخل الاسم الأول والأخير", "error");
+    if (!firstName) return showToast("أدخل الاسم الأول", "error");
     const btn = $("saveAccountBtn");
     btn.disabled = true;
     try {
@@ -3434,6 +3651,12 @@ function bindAuthAndFirestore() {
           customersUnsub = onSnapshot(collection(db, "users"), (snap) => {
             state.customers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             emitAdminUpdate("customers");
+          }, () => {});
+        }
+        if (!restockUnsub) {
+          restockUnsub = onSnapshot(query(collection(db, "restock_alerts"), orderBy("createdAt", "desc")), (snap) => {
+            state.restockAlerts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            emitAdminUpdate("restock");
           }, () => {});
         }
         ensureAdminLoaded();

@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=39" />
+  <link rel="stylesheet" href="styles.css?v=41" />
 </head>
 <body>
 
@@ -311,13 +311,7 @@
           <span class="nav-counter" id="admNavCarts">0</span>
         </button>
 
-        <button type="button" class="admin-nav-btn" data-adm-nav="reviews">
-          <span class="nav-left">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            التقييمات
-          </span>
-          <span class="nav-counter" id="admNavReviews">0</span>
-        </button>
+
 
         <div class="admin-nav-label">النظام</div>
         <button type="button" class="admin-nav-btn" data-adm-nav="settings">
@@ -373,10 +367,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
         العملاء
       </button>
-      <button type="button" class="mob-nav-btn" data-adm-nav="reviews">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        التقييمات
-      </button>
+
       <button type="button" class="mob-nav-btn" data-adm-nav="carts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
         السلات
@@ -416,11 +407,11 @@
             <div class="form-grid-2">
               <div class="field">
                 <label for="authFirstName">الاسم الأول *</label>
-                <input type="text" id="authFirstName" class="input" autocomplete="given-name" placeholder="مثال: عبدالله" />
+                <input type="text" id="authFirstName" class="input" autocomplete="given-name" placeholder="" />
               </div>
               <div class="field">
-                <label for="authLastName">الاسم الأخير *</label>
-                <input type="text" id="authLastName" class="input" autocomplete="family-name" placeholder="مثال: الحداد" />
+                <label for="authLastName"><span>الاسم الأخير</span><span class="field-hint">اختياري</span></label>
+                <input type="text" id="authLastName" class="input" autocomplete="family-name" placeholder="" />
               </div>
             </div>
             <div class="field">
@@ -518,8 +509,8 @@
             <input type="text" id="accFirstName" class="input" required />
           </div>
           <div class="field">
-            <label for="accLastName">الاسم الأخير</label>
-            <input type="text" id="accLastName" class="input" required />
+            <label for="accLastName"><span>الاسم الأخير</span><span class="field-hint">اختياري</span></label>
+            <input type="text" id="accLastName" class="input" placeholder="اختياري" />
           </div>
         </div>
         <div class="field">
@@ -898,6 +889,47 @@
     <img id="lightboxImg" class="lightbox-img" src="" alt="معاينة" />
   </div>
 
+  <!-- نافذة استلام المنتج المجاني (V41 Lead Magnet) -->
+  <div id="freebieModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="استلام منتج مجاني">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h3>🎁 احصل على المنتج مجاناً</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="freebieModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="freebieProductLabel" style="font-size:0.9rem;font-weight:700;color:var(--ink);margin-bottom:10px;"></div>
+      <form id="freebieForm">
+        <div class="field">
+          <label for="freebieEmail">بريدك الإلكتروني *</label>
+          <input type="email" id="freebieEmail" class="input" required style="direction:ltr;text-align:left;" placeholder="name@example.com" />
+        </div>
+        <div class="field">
+          <label for="freebieName"><span>الاسم</span><span class="field-hint">اختياري</span></label>
+          <input type="text" id="freebieName" class="input" />
+        </div>
+        <button type="submit" id="freebieSubmitBtn" class="btn btn-primary btn-lg" style="width:100%;">فتح رابط التحميل المجاني</button>
+      </form>
+      <div id="freebieResultBox" class="hidden" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- نافذة التنبيه عند التوفر (V41 Restock Alert) -->
+  <div id="restockModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="أبلغني عند التوفر">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h3>🔔 أبلغني عند التوفر</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="restockModal" aria-label="إغلاق">✕</button>
+      </div>
+      <p id="restockProductLabel" style="font-size:0.86rem;color:var(--ink-secondary);margin-bottom:12px;line-height:1.55;"></p>
+      <form id="restockForm">
+        <div class="field">
+          <label for="restockContact">رقم الواتساب أو البريد الإلكتروني *</label>
+          <input type="text" id="restockContact" class="input" required style="direction:ltr;text-align:left;" placeholder="05XXXXXXXX أو name@example.com" />
+        </div>
+        <button type="submit" id="restockSubmitBtn" class="btn btn-primary btn-lg" style="width:100%;">سجّلني في قائمة الانتظار</button>
+      </form>
+    </div>
+  </div>
+
   <!-- نافذة التأكيد الداخلية (بديل confirm) -->
   <div id="confirmModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="تأكيد الإجراء">
     <div class="modal modal-sm">
@@ -926,6 +958,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=39"></script>
+  <script type="module" src="./store.js?v=41"></script>
 </body>
 </html>

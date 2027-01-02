@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=39";
+} from "./firebase-config.js?v=41";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -30,8 +30,9 @@ import {
   sendBrandedEmail,
   notifyTelegram,
   getProductSalesCount,
-  openGiftCardModal
-} from "./store.js?v=39";
+  openGiftCardModal,
+  applyStoreAppearance
+} from "./store.js?v=41";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -45,6 +46,7 @@ const adm = {
   selectedProdIds: new Set(),
   ordSearch: "",
   custSearch: "",
+  custSubTab: "list",
   draftBundleIds: [],
   ordStatusFilter: "الكل",
   revStarFilter: "all",
@@ -69,7 +71,7 @@ const SECTION_TITLES = {
   overview: "نظرة عامة",
   products: "المنتجات",
   orders: "الطلبات",
-  customers: "العملاء",
+  customers: "العملاء والتقييمات",
   carts: "السلات المتروكة",
   reviews: "التقييمات",
   settings: "الإعدادات والمطور"
@@ -225,7 +227,7 @@ function renderCurrentSection() {
   if (adm.section === "orders") return renderOrdersSection(mount);
   if (adm.section === "customers") return renderCustomersSection(mount);
   if (adm.section === "carts") return renderCartsSection(mount);
-  if (adm.section === "reviews") return renderReviewsSection(mount);
+  if (adm.section === "reviews") { adm.section = "customers"; adm.custSubTab = "reviews"; return renderCustomersSection(mount); }
   if (adm.section === "settings") return renderSettingsSection(mount);
 }
 
@@ -391,6 +393,66 @@ function renderOverview(mount) {
       `;
     })()}
 
+    <!-- تقرير الساعات الذهبية للمبيعات (V41) -->
+    ${(() => {
+      const completed = state.orders.filter((o) => o.status === "مكتمل" && o.createdAt);
+      const buckets = [
+        { label: "الفجر (12ص-6ص)", count: 0 },
+        { label: "الصباح (6ص-12م)", count: 0 },
+        { label: "الظهر (12م-6م)", count: 0 },
+        { label: "المساء (6م-12ص)", count: 0 }
+      ];
+      const hourCounts = new Array(24).fill(0);
+      completed.forEach((o) => {
+        const h = new Date(Number(o.createdAt)).getHours();
+        hourCounts[h] += 1;
+        buckets[Math.floor(h / 6)].count += 1;
+      });
+      const maxH = Math.max(...hourCounts);
+      const peakHour = maxH > 0 ? hourCounts.indexOf(maxH) : -1;
+      const fmtHour = (h) => h === 0 ? "12 منتصف الليل" : h < 12 ? `${h} صباحاً` : h === 12 ? "12 ظهراً" : `${h - 12} مساءً`;
+      const maxB = Math.max(1, ...buckets.map((b) => b.count));
+      return `
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>⏰ الساعات الذهبية للمبيعات</h2>
+              <p>${peakHour >= 0 ? `أعلى ساعة مبيعات في متجرك: <strong>${fmtHour(peakHour)}</strong> (${maxH} طلب)` : "ستظهر ساعات الذروة تلقائياً مع تسجيل الطلبات المكتملة"}</p>
+            </div>
+          </div>
+          <div class="golden-hours-grid">
+            ${buckets.map((b) => `
+              <div class="gh-card">
+                <div class="gh-head"><span>${b.label}</span><strong>${b.count}</strong></div>
+                <div class="rank-bar"><i style="width:${Math.round((b.count / maxB) * 100)}%;"></i></div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    })()}
+
+    <!-- قائمة انتظار توفر الأكواد (V41 Restock Alerts) -->
+    ${state.restockAlerts.length ? `
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>🔔 طلبات «أبلغني عند التوفر» (${state.restockAlerts.length})</h2>
+            <p>عملاء ينتظرون تعبئة أكواد هذه المنتجات</p>
+          </div>
+        </div>
+        ${state.restockAlerts.slice(0, 10).map((ra) => `
+          <div class="diag-item">
+            <div>
+              <strong>${esc(ra.productTitle || "منتج")}</strong>
+              <span style="direction:ltr;display:inline-block;">${esc(ra.contact)} • ${formatDate(ra.createdAt)}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger-soft" data-del-restock="${esc(ra.id)}">تم الإبلاغ / حذف</button>
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
+
     <div class="quick-actions">
       <button type="button" class="qa-btn" id="qaAddProd"><span class="qa-icon">+</span>إضافة منتج جديد</button>
       <button type="button" class="qa-btn" id="qaOrders"><span class="qa-icon">🧾</span>مراجعة الطلبات (${pending.length})</button>
@@ -456,6 +518,16 @@ function renderOverview(mount) {
 
   on("ovGoHealthBtn", "click", () => navigateAdmin("settings"));
   on("ovExportPerfCardBtn", "click", exportPerformanceReportCard);
+  mount.querySelectorAll("[data-del-restock]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await deleteDoc(doc(db, "restock_alerts", btn.getAttribute("data-del-restock")));
+        showToast("تم حذف التنبيه من القائمة");
+      } catch {
+        showToast("تعذر الحذف", "error");
+      }
+    });
+  });
   on("qaAddProd", "click", () => openProductEditor(null));
   on("qaOrders", "click", () => { adm.ordStatusFilter = pending.length ? "قيد المراجعة" : "الكل"; navigateAdmin("orders"); });
   on("qaCms", "click", () => navigateAdmin("settings"));
@@ -875,7 +947,7 @@ function renderProductEditor(mount) {
             <div class="form-grid-2">
               <div class="field">
                 <label for="edPrice">السعر (ريال) *</label>
-                <input type="number" id="edPrice" class="input" min="1" required value="${esc(d.price)}" placeholder="39" />
+                <input type="number" id="edPrice" class="input" min="0" required value="${esc(d.price ?? "")}" placeholder="39 (أو 0 للمجاني)" />
               </div>
               <div class="field">
                 <label for="edOldPrice">
@@ -887,8 +959,20 @@ function renderProductEditor(mount) {
             </div>
             <div class="field">
               <label for="edPaylink">رابط الدفع (Paylink) *</label>
-              <input type="url" id="edPaylink" class="input" required value="${esc(d.paylink)}" placeholder="https://paylink.sa/..." style="direction:ltr;text-align:left;" />
+              <input type="url" id="edPaylink" class="input" value="${esc(d.paylink)}" placeholder="https://paylink.sa/... (اتركه فارغاً للمنتج المجاني)" style="direction:ltr;text-align:left;" />
             </div>
+            <!-- عداد العرض المؤقت (تفعيل وإلغاء وقت ما تبي - V41) -->
+            <div style="margin-bottom:14px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-subtle);">
+              <label class="switch-row" style="padding:0;border:none;background:transparent;">
+                <span class="switch-text"><strong>⏱ تفعيل عداد العرض المؤقت (Flash Sale)</strong><small>يمكنك تشغيله أو إلغاؤه لهذا المنتج في أي وقت</small></span>
+                <span class="switch"><input type="checkbox" id="edFlashSaleEnabled" ${d.flashSaleEnabled ? "checked" : ""} /><span class="switch-track"></span></span>
+              </label>
+              <div id="edFlashSaleWrap" class="${d.flashSaleEnabled ? "" : "hidden"}" style="margin-top:10px;">
+                <label for="edFlashSaleEndsAt" style="font-size:0.78rem;font-weight:600;color:var(--ink-secondary);display:block;margin-bottom:5px;">وقت انتهاء العرض</label>
+                <input type="datetime-local" id="edFlashSaleEndsAt" class="input" style="direction:ltr;text-align:left;min-height:38px;" value="${d.flashSaleEndsAt ? new Date(Number(d.flashSaleEndsAt) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""}" />
+              </div>
+            </div>
+
             <div class="field">
               <label for="edDefaultDelivery">رابط التسليم الافتراضي (للتعبئة التلقائية عند اعتماد الطلبات)</label>
               <input type="url" id="edDefaultDelivery" class="input" value="${esc(d.defaultDeliveryLink)}" placeholder="https://drive.google.com/..." style="direction:ltr;text-align:left;" />
@@ -1079,6 +1163,9 @@ function renderProductEditor(mount) {
     on(id, "input", updateEditorPreview);
   });
 
+  on("edFlashSaleEnabled", "change", (e) => {
+    $("edFlashSaleWrap")?.classList.toggle("hidden", !e.target.checked);
+  });
   on("proProductForm", "submit", saveEditorProduct);
 
   on("edHideSalesBadge", "change", updateEditorPreview);
@@ -1250,12 +1337,12 @@ async function saveEditorProduct(e) {
   const oldPrice = oldPriceRaw ? Number(oldPriceRaw) : null;
   const paylink = $("edPaylink")?.value.trim() || "";
 
-  if (!title || !category || !description || !price || price <= 0) {
+  if (!title || !category || !description || Number.isNaN(price) || price < 0) {
     return showToast("أكمل الحقول المطلوبة (الاسم، التصنيف، الوصف، السعر)", "error");
   }
-  if (!safeUrl(paylink, false)) {
+  if (price > 0 && !safeUrl(paylink, false)) {
     $("edPaylink")?.classList.add("is-invalid");
-    return showToast("أدخل رابط دفع Paylink صحيح يبدأ بـ https://", "error");
+    return showToast("أدخل رابط دفع Paylink صحيح يبدأ بـ https:// (أو اجعل السعر 0 للمنتج المجاني)", "error");
   }
   $("edPaylink")?.classList.remove("is-invalid");
 
@@ -1277,6 +1364,10 @@ async function saveEditorProduct(e) {
     paylink,
     defaultDeliveryLink: $("edDefaultDelivery")?.value.trim() || "",
     demoUrl: $("edDemoUrl")?.value.trim() || "",
+    flashSaleEnabled: Boolean($("edFlashSaleEnabled")?.checked),
+    flashSaleEndsAt: Boolean($("edFlashSaleEnabled")?.checked) && $("edFlashSaleEndsAt")?.value
+      ? new Date($("edFlashSaleEndsAt").value).getTime()
+      : 0,
     image: adm.draftGallery[0] || "",
     gallery: [...adm.draftGallery],
     licenseKeys: [...adm.draftKeys],
@@ -1835,10 +1926,29 @@ function cleanWaNumber(raw) {
 
 function renderCustomersSection(mount) {
   const all = buildCustomersList();
+  const isRevTab = adm.custSubTab === "reviews";
+
+  const tabsHtml = `
+    <div class="segmented" style="max-width:420px;margin-bottom:16px;">
+      <button type="button" id="admCustTabList" class="${!isRevTab ? "active" : ""}">قائمة العملاء (${all.length})</button>
+      <button type="button" id="admCustTabReviews" class="${isRevTab ? "active" : ""}">التقييمات (${state.reviews.length})</button>
+    </div>
+  `;
+
+  if (isRevTab) {
+    mount.innerHTML = `${tabsHtml}<div id="admCustSubMount"></div>`;
+    on("admCustTabList", "click", () => { adm.custSubTab = "list"; renderCustomersSection(mount); });
+    on("admCustTabReviews", "click", () => { adm.custSubTab = "reviews"; renderCustomersSection(mount); });
+    const subMount = $("admCustSubMount");
+    if (subMount) renderReviewsSection(subMount);
+    return;
+  }
+
   const q = adm.custSearch.toLowerCase();
   const filtered = all.filter((c) => !q || `${c.firstName} ${c.lastName} ${c.email} ${c.whatsapp}`.toLowerCase().includes(q));
 
   mount.innerHTML = `
+    ${tabsHtml}
     <div class="panel">
       <div class="table-toolbar">
         <div>
@@ -1883,6 +1993,8 @@ function renderCustomersSection(mount) {
     </div>
   `;
 
+  on("admCustTabList", "click", () => { adm.custSubTab = "list"; renderCustomersSection(mount); });
+  on("admCustTabReviews", "click", () => { adm.custSubTab = "reviews"; renderCustomersSection(mount); });
   on("admCustSearch", "input", (e) => {
     adm.custSearch = e.target.value;
     const pos = e.target.selectionStart;
@@ -2352,6 +2464,38 @@ function renderSettingsSection(mount) {
       <div id="couponsAdminList"></div>
     </div>
 
+    <!-- محاكي تخصيص مظهر المتجر الحي (V41 Live Theme Customizer) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>🎨 محاكي تخصيص مظهر المتجر (المناسبات والمواسم)</h2>
+          <p>جرّب ألواناً موسمية (رمضان، العيد، اليوم الوطني) ومعاينة فورية قبل الحفظ</p>
+        </div>
+      </div>
+      <div class="theme-presets-row" style="margin-bottom:12px;">
+        <button type="button" class="btn btn-sm" data-theme-preset="#2563eb" data-rad-preset="rounded">الافتراضي (أزرق)</button>
+        <button type="button" class="btn btn-sm" data-theme-preset="#ff6b4a" data-rad-preset="rounded">هوية AMH (مرجاني)</button>
+        <button type="button" class="btn btn-sm" data-theme-preset="#7c3aed" data-rad-preset="soft">رمضان / ليالي الألعاب</button>
+        <button type="button" class="btn btn-sm" data-theme-preset="#059669" data-rad-preset="rounded">اليوم الوطني (أخضر)</button>
+        <button type="button" class="btn btn-sm" data-theme-preset="#d97706" data-rad-preset="soft">عروض العيد (ذهبي)</button>
+      </div>
+      <div class="form-grid-2" style="margin-bottom:12px;">
+        <div class="field" style="margin-bottom:0;">
+          <label for="setAccentColor">اللون الرئيسي للمتجر</label>
+          <input type="color" id="setAccentColor" class="input" style="height:42px;padding:4px 8px;cursor:pointer;" value="${esc(s.accentColor || "#2563eb")}" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="setCardRadius">شكل زوايا البطاقات</label>
+          <select id="setCardRadius" class="select">
+            <option value="sharp" ${s.cardRadius === "sharp" ? "selected" : ""}>حادة (رياضي)</option>
+            <option value="rounded" ${!s.cardRadius || s.cardRadius === "rounded" ? "selected" : ""}>متوازنة (افتراضي)</option>
+            <option value="soft" ${s.cardRadius === "soft" ? "selected" : ""}>ناعمة ودائرية</option>
+          </select>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="saveThemeCustomBtn">حفظ المظهر للمتجر</button>
+    </div>
+
     <!-- إدارة عبارات الإهداء الجاهزة (V37) -->
     <div class="panel">
       <div class="panel-head">
@@ -2627,6 +2771,32 @@ function renderSettingsSection(mount) {
       renderCouponsEditor();
     } catch {
       showToast("تعذر حفظ كود الخصم", "error");
+    }
+  });
+
+  const previewThemeCustom = () => {
+    applyStoreAppearance($("setAccentColor")?.value, $("setCardRadius")?.value);
+  };
+  on("setAccentColor", "input", previewThemeCustom);
+  on("setCardRadius", "change", previewThemeCustom);
+  mount.querySelectorAll("[data-theme-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if ($("setAccentColor")) $("setAccentColor").value = btn.getAttribute("data-theme-preset");
+      if ($("setCardRadius")) $("setCardRadius").value = btn.getAttribute("data-rad-preset");
+      previewThemeCustom();
+      showToast("تمت المعاينة المباشرة — اضغط «حفظ المظهر للمتجر» للاعتماد", "info");
+    });
+  });
+  on("saveThemeCustomBtn", "click", async () => {
+    const accentColor = $("setAccentColor")?.value || "#2563eb";
+    const cardRadius = $("setCardRadius")?.value || "rounded";
+    try {
+      await setDoc(doc(db, "settings", "store"), { accentColor, cardRadius }, { merge: true });
+      applyStoreAppearance(accentColor, cardRadius);
+      logAudit(`تحديث مظهر المتجر (${accentColor})`);
+      showToast("تم حفظ مظهر المتجر بنجاح", "success");
+    } catch {
+      showToast("تعذر حفظ المظهر", "error");
     }
   });
 

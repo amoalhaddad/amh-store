@@ -3759,3 +3759,82 @@ html, body {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+
+/* =====================================================================
+   V41: Flash Sale Countdown, Restock Alert, Golden Hours & Theme Customizer
+   ===================================================================== */
+.flash-sale-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  font-size: 0.73rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  width: fit-content;
+}
+.flash-sale-pill strong,
+.flash-sale-banner strong {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  direction: ltr;
+}
+.flash-sale-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.btn-restock-alert {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: rgba(217, 119, 6, 0.35);
+  font-weight: 700;
+}
+.btn-restock-alert:hover:not(:disabled) {
+  background: var(--warning);
+  color: #ffffff;
+  border-color: var(--warning);
+}
+
+.golden-hours-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.gh-card {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+.gh-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+}
+.theme-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  .golden-hours-grid {
+    grid-template-columns: 1fr;
+  }
+}
