@@ -3284,3 +3284,126 @@ html, body {
     align-self: center;
   }
 }
+
+
+/* =====================================================================
+   V33: Cart Reward Progress Bar & Referral / Creator Tracking Links
+   ===================================================================== */
+.cart-reward-bar {
+  padding: 11px 18px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(255, 209, 102, 0.14));
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cart-reward-bar.is-unlocked {
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.12), rgba(16, 185, 129, 0.06));
+}
+.cart-reward-text {
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cart-reward-bar.is-unlocked .cart-reward-text {
+  color: var(--success);
+}
+.cart-reward-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.cart-reward-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #ff6b4a);
+  transition: width 0.3s var(--ease);
+}
+.cart-reward-bar.is-unlocked .cart-reward-fill {
+  background: var(--success);
+}
+
+.ref-admin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  margin-bottom: 10px;
+}
+.ref-admin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ref-stats-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+.ref-stat-chip {
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.ref-stat-chip strong {
+  color: var(--ink);
+}
+
+
+/* =====================================================================
+   V34: Google Account Linking Box & Smart Link Banner
+   ===================================================================== */
+.google-link-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+.google-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.google-link-head strong {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.google-link-head small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  margin-top: 2px;
+}
+
+.auth-link-info {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  color: var(--accent);
+  font-size: 0.81rem;
+  font-weight: 600;
+  line-height: 1.55;
+}

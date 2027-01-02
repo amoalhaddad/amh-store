@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=32";
+} from "./firebase-config.js?v=34";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -31,7 +31,7 @@ import {
   notifyTelegram,
   getProductSalesCount,
   openGiftCardModal
-} from "./store.js?v=32";
+} from "./store.js?v=34";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -54,6 +54,7 @@ const adm = {
   draftCoupons: [],
   draftTrustItems: [],
   draftStoreLogo: "",
+  draftReferrals: [],
   auditLogs: loadJson("amh_admin_audit", []),
   soundEnabled: loadJson("amh_admin_sound", true),
   seenPendingIds: new Set(),
@@ -1543,6 +1544,7 @@ function renderOrdersSection(mount) {
                   </div>
                   ${(o.giftTo || o.giftEmail) ? `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="badge badge-accent">🎁 هدية إلى: ${esc(o.giftTo || "مستلم")}</span>${o.giftEmail ? `<span style="font-size:0.76rem;color:var(--ink-muted);direction:ltr;">${esc(o.giftEmail)}</span>` : ""}</div>` : ""}
                   ${o.giftMessage ? `<div style="margin-top:3px;font-size:0.79rem;color:var(--accent);">رسالة الإهداء: «${esc(o.giftMessage)}»</div>` : ""}
+                  ${o.refSource ? `<div style="margin-top:4px;"><span class="badge badge-neutral">🔗 مصدر الإحالة: ?ref=${esc(o.refSource)}</span></div>` : ""}
                   ${o.note ? `<div style="margin-top:4px;font-size:0.8rem;color:var(--ink-secondary);">ملاحظة العميل: ${esc(o.note)}</div>` : ""}
                 </div>
               </div>
@@ -2018,6 +2020,9 @@ function renderSettingsSection(mount) {
     ? s.trustItems.map((t) => ({ icon: t.icon || "shield", title: t.title || "", subtitle: t.subtitle || "" }))
     : DEFAULT_SETTINGS.trustItems.map((t) => ({ ...t }));
   adm.draftStoreLogo = safeUrl(s.storeLogo, true) || "";
+  adm.draftReferrals = Array.isArray(s.referralLinks)
+    ? s.referralLinks.map((r) => ({ code: String(r.code || "").toLowerCase(), label: r.label || "", commissionPct: Number(r.commissionPct) || 0 }))
+    : [];
 
   const issues = computeProductIssues();
   const payloadKb = Math.round(JSON.stringify(state.products).length / 1024);
@@ -2122,6 +2127,59 @@ function renderSettingsSection(mount) {
       </label>
       <div id="trustEditorWrap"></div>
       <button type="button" class="btn btn-primary btn-sm" id="saveTrustStripBtn">حفظ شريط الثقة</button>
+    </div>
+
+    <!-- شريط افتح خصمك التدريجي داخل السلة (V33) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>🎁 شريط «افتح خصمك» التدريجي في السلة</h2>
+          <p>شجّع العملاء على إضافة منتج آخر للسلة بفتح خصم تلقائي عند الوصول لمبلغ محدد</p>
+        </div>
+      </div>
+      <label class="switch-row" style="margin-bottom:12px;">
+        <span class="switch-text"><strong>تفعيل شريط الخصم التدريجي في السلة</strong><small>يظهر أعلى سلة المشتريات ويحسب الخصم تلقائياً</small></span>
+        <span class="switch"><input type="checkbox" id="setCartRewardEnabled" ${s.cartRewardEnabled !== false ? "checked" : ""} /><span class="switch-track"></span></span>
+      </label>
+      <div class="form-grid-2" style="margin-bottom:12px;">
+        <div class="field" style="margin-bottom:0;">
+          <label for="setCartRewardThreshold">الحد الأدنى لفتح الخصم (ريال)</label>
+          <input type="number" id="setCartRewardThreshold" class="input" min="1" value="${esc(s.cartRewardThreshold ?? 50)}" placeholder="50" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="setCartRewardPct">نسبة الخصم التلقائي (%)</label>
+          <input type="number" id="setCartRewardPct" class="input" min="1" max="80" value="${esc(s.cartRewardDiscountPct ?? 15)}" placeholder="15" />
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="saveCartRewardBtn">حفظ إعدادات شريط السلة</button>
+    </div>
+
+    <!-- روابط التتبع والتسويق بالعمولة (V33) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>🔗 روابط التتبع والتسويق بالعمولة (Referral Links)</h2>
+          <p>أنشئ روابط خاصة للمسوّقين أو منصاتك (تيك توك، سناب، تيليجرام) وتابع الطلبات والمبيعات والعمولات منها</p>
+        </div>
+      </div>
+      <div class="form-grid-3" style="margin-bottom:12px;">
+        <div class="field" style="margin-bottom:0;">
+          <label for="newRefCode">كود الرابط (إنجليزي بدون مسافات)</label>
+          <input type="text" id="newRefCode" class="input" placeholder="مثال: tiktok أو ahmed" style="direction:ltr;text-align:left;min-height:38px;" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="newRefLabel">اسم الحملة / المسوّق</label>
+          <input type="text" id="newRefLabel" class="input" placeholder="مثال: إعلان تيك توك" style="min-height:38px;" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="newRefComm">نسبة العمولة % (اختياري)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="newRefComm" class="input" min="0" max="80" value="0" placeholder="10" style="min-height:38px;" />
+            <button type="button" id="addRefLinkBtn" class="btn btn-primary btn-sm" style="min-height:38px;">إنشاء</button>
+          </div>
+        </div>
+      </div>
+      <div id="referralsAdminList"></div>
     </div>
 
     <!-- إدارة كوبونات الخصم (Promo Codes) -->
@@ -2340,6 +2398,45 @@ function renderSettingsSection(mount) {
     }
   });
 
+  on("saveCartRewardBtn", "click", async () => {
+    const enabled = Boolean($("setCartRewardEnabled")?.checked);
+    const threshold = Math.max(1, Number($("setCartRewardThreshold")?.value) || 50);
+    const pct = Math.min(80, Math.max(1, Number($("setCartRewardPct")?.value) || 15));
+    try {
+      await setDoc(doc(db, "settings", "store"), {
+        cartRewardEnabled: enabled,
+        cartRewardThreshold: threshold,
+        cartRewardDiscountPct: pct
+      }, { merge: true });
+      logAudit(`تحديث شريط خصم السلة (${enabled ? `${pct}% عند ${threshold} ريال` : "متوقف"})`);
+      showToast("تم حفظ إعدادات شريط خصم السلة", "success");
+    } catch {
+      showToast("تعذر حفظ إعدادات شريط السلة", "error");
+    }
+  });
+
+  renderReferralsEditor();
+  on("addRefLinkBtn", "click", async () => {
+    const code = ($("newRefCode")?.value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    const label = ($("newRefLabel")?.value || "").trim() || code;
+    const commissionPct = Math.min(80, Math.max(0, Number($("newRefComm")?.value) || 0));
+    if (!code || code.length < 2) return showToast("اكتب كود رابط إنجليزي من حرفين فأكثر", "error");
+    if (adm.draftReferrals.some((r) => r.code === code)) return showToast("هذا الكود موجود مسبقاً", "error");
+
+    adm.draftReferrals.unshift({ code, label, commissionPct });
+    try {
+      await setDoc(doc(db, "settings", "store"), { referralLinks: adm.draftReferrals }, { merge: true });
+      if ($("newRefCode")) $("newRefCode").value = "";
+      if ($("newRefLabel")) $("newRefLabel").value = "";
+      if ($("newRefComm")) $("newRefComm").value = "0";
+      logAudit(`إنشاء رابط تتبع جديد: ?ref=${code}`);
+      showToast(`تم إنشاء رابط التتبع ?ref=${code}`, "success");
+      renderReferralsEditor();
+    } catch {
+      showToast("تعذر حفظ رابط التتبع", "error");
+    }
+  });
+
   renderCouponsEditor();
   on("addCouponBtn", "click", async () => {
     const code = ($("newCouponCode")?.value || "").trim().toUpperCase().replace(/\s+/g, "");
@@ -2526,6 +2623,78 @@ function renderTrustEditor() {
   });
   wrap.querySelectorAll("[data-trust-del]").forEach((btn) => {
     btn.addEventListener("click", () => { adm.draftTrustItems.splice(Number(btn.getAttribute("data-trust-del")), 1); renderTrustEditor(); });
+  });
+}
+
+function renderReferralsEditor() {
+  const wrap = $("referralsAdminList");
+  if (!wrap) return;
+
+  // دمج الروابط المحفوظة مع أي مصدر إحالة مسجل في الطلبات
+  const byCode = new Map();
+  adm.draftReferrals.forEach((r, idx) => {
+    byCode.set(r.code, { ...r, savedIndex: idx });
+  });
+  state.orders.forEach((o) => {
+    const c = String(o.refSource || "").trim().toLowerCase();
+    if (c && !byCode.has(c)) {
+      byCode.set(c, { code: c, label: `مصدر تلقائي (${c})`, commissionPct: 0, savedIndex: -1 });
+    }
+  });
+
+  const rows = Array.from(byCode.values());
+  if (!rows.length) {
+    wrap.innerHTML = `<p style="font-size:0.82rem;color:var(--ink-muted);margin-top:6px;">لم تُنشئ روابط تتبع بعد — أنشئ أول رابط مثل <strong>tiktok</strong> أو اسم مسوّق لمتابعة مبيعاته.</p>`;
+    return;
+  }
+
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  wrap.innerHTML = rows.map((r) => {
+    const matchedOrders = state.orders.filter((o) => String(o.refSource || "").toLowerCase() === r.code);
+    const completedOrders = matchedOrders.filter((o) => o.status === "مكتمل");
+    const rev = completedOrders.reduce((s, o) => s + estimateOrderAmount(o), 0);
+    const comm = r.commissionPct > 0 ? Math.round((rev * r.commissionPct) / 100) : 0;
+    const fullLink = `${baseUrl}?ref=${encodeURIComponent(r.code)}`;
+    return `
+      <div class="ref-admin-card">
+        <div class="ref-admin-top">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="coupon-code-pill">?ref=${esc(r.code)}</span>
+            <strong style="font-size:0.86rem;">${esc(r.label)}</strong>
+            ${r.commissionPct > 0 ? `<span class="badge badge-accent">عمولة ${r.commissionPct}%</span>` : ""}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" data-ref-copy="${esc(fullLink)}">نسخ الرابط</button>
+            ${r.savedIndex >= 0 ? `<button type="button" class="btn btn-sm btn-danger-soft" data-ref-del="${r.savedIndex}">حذف</button>` : ""}
+          </div>
+        </div>
+        <div class="ref-stats-row">
+          <span class="ref-stat-chip">إجمالي الطلبات: <strong>${matchedOrders.length}</strong></span>
+          <span class="ref-stat-chip">المكتملة: <strong>${completedOrders.length}</strong></span>
+          <span class="ref-stat-chip">المبيعات: <strong>${fmtPrice(rev)}</strong></span>
+          ${r.commissionPct > 0 ? `<span class="ref-stat-chip" style="color:var(--success);">العمولة المستحقة: <strong>${fmtPrice(comm)}</strong></span>` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  wrap.querySelectorAll("[data-ref-copy]").forEach((btn) => {
+    btn.addEventListener("click", () => copyText(btn.getAttribute("data-ref-copy"), "تم نسخ رابط التتبع"));
+  });
+  wrap.querySelectorAll("[data-ref-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.getAttribute("data-ref-del"));
+      const code = adm.draftReferrals[idx]?.code || "";
+      adm.draftReferrals.splice(idx, 1);
+      try {
+        await setDoc(doc(db, "settings", "store"), { referralLinks: adm.draftReferrals }, { merge: true });
+        logAudit(`حذف رابط التتبع: ?ref=${code}`);
+        showToast(`تم حذف الرابط ?ref=${code}`);
+        renderReferralsEditor();
+      } catch {
+        showToast("تعذر حذف الرابط", "error");
+      }
+    });
   });
 }
 

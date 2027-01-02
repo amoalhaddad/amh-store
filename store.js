@@ -2,6 +2,7 @@ import {
   db,
   auth,
   googleProvider,
+  GoogleAuthProvider,
   collection,
   addDoc,
   updateDoc,
@@ -13,6 +14,9 @@ import {
   orderBy,
   increment,
   signInWithPopup,
+  linkWithPopup,
+  linkWithCredential,
+  unlink,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
@@ -22,7 +26,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=32";
+} from "./firebase-config.js?v=34";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -41,6 +45,10 @@ export const DEFAULT_SETTINGS = {
   maintenance: false,
   showSalesProof: true,
   coupons: [],
+  cartRewardEnabled: true,
+  cartRewardThreshold: 50,
+  cartRewardDiscountPct: 15,
+  referralLinks: [],
   trustStripEnabled: true,
   trustItems: [
     { icon: "shield", title: "دفع آمن ومعتمد", subtitle: "عبر بوابة Paylink بإيصال رسمي" },
@@ -104,6 +112,8 @@ let resendTimer = null;
 let deferredPwaPrompt = null;
 let prefillOrderData = null;
 let confirmResolver = null;
+let pendingGoogleLinkCred = null;
+let pendingGoogleLinkEmail = "";
 
 /* =====================================================================
    أدوات مساعدة آمنة (DOM / Security / Format)
@@ -399,7 +409,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=32")
+    adminInitPromise = import("./admin.js?v=34")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -498,6 +508,7 @@ export function renderSettingsToStore() {
   renderTrustStrip();
   renderFaqs();
   if (state.productsLoaded) renderStore();
+  renderCart();
 }
 
 const TRUST_ICONS = {
@@ -1489,9 +1500,18 @@ function getCartTotals() {
     bundleDiscount += Math.round((pairBase * pct) / 100);
   });
 
+  const afterBundle = Math.max(0, subtotal - bundleDiscount);
+
+  // خصم شريط التوفير التدريجي التلقائي في السلة (Cart Reward Progress Bar)
+  const rewardEnabled = state.settings.cartRewardEnabled !== false;
+  const rewardThreshold = Math.max(0, Number(state.settings.cartRewardThreshold) || 0);
+  const rewardPct = Math.min(80, Math.max(0, Number(state.settings.cartRewardDiscountPct) || 0));
+  const rewardUnlocked = rewardEnabled && rewardThreshold > 0 && rewardPct > 0 && subtotal >= rewardThreshold;
+  const rewardDiscount = rewardUnlocked ? Math.round((afterBundle * rewardPct) / 100) : 0;
+
   let couponDiscount = 0;
   let coupon = state.activeCoupon;
-  const afterBundle = Math.max(0, subtotal - bundleDiscount);
+  const afterReward = Math.max(0, afterBundle - rewardDiscount);
 
   if (coupon) {
     const liveList = Array.isArray(state.settings.coupons) ? state.settings.coupons : [];
@@ -1504,15 +1524,18 @@ function getCartTotals() {
       state.activeCoupon = found;
       const val = Number(found.value) || 0;
       if (found.type === "fixed") {
-        couponDiscount = Math.min(afterBundle, Math.max(0, val));
+        couponDiscount = Math.min(afterReward, Math.max(0, val));
       } else {
-        couponDiscount = Math.min(afterBundle, Math.round((afterBundle * Math.min(100, Math.max(0, val))) / 100));
+        couponDiscount = Math.min(afterReward, Math.round((afterReward * Math.min(100, Math.max(0, val))) / 100));
       }
     }
   }
-  const discount = Math.min(subtotal, bundleDiscount + couponDiscount);
+  const discount = Math.min(subtotal, bundleDiscount + rewardDiscount + couponDiscount);
   const total = Math.max(0, subtotal - discount);
-  return { qty, subtotal, bundleDiscount, couponDiscount, discount, total, coupon };
+  return {
+    qty, subtotal, bundleDiscount, rewardDiscount, couponDiscount, discount, total, coupon,
+    rewardEnabled, rewardThreshold, rewardPct, rewardUnlocked
+  };
 }
 
 function applyCouponCode(rawCode) {
@@ -1577,7 +1600,28 @@ function changeCartQty(id, delta) {
 }
 
 export function renderCart() {
-  const { qty, discount, total, coupon } = getCartTotals();
+  const {
+    qty, subtotal, rewardDiscount, discount, total, coupon,
+    rewardEnabled, rewardThreshold, rewardPct, rewardUnlocked
+  } = getCartTotals();
+
+  const rewardBar = $("cartRewardBar");
+  if (rewardBar) {
+    if (rewardEnabled && rewardThreshold > 0 && rewardPct > 0) {
+      rewardBar.classList.remove("hidden");
+      rewardBar.classList.toggle("is-unlocked", rewardUnlocked);
+      const pctBar = Math.min(100, Math.round((subtotal / rewardThreshold) * 100));
+      const remaining = Math.max(0, rewardThreshold - subtotal);
+      rewardBar.innerHTML = rewardUnlocked
+        ? `<div class="cart-reward-text"><span>🎉 مبروك! فتحت خصم ${rewardPct}% التلقائي على سلتك (-${fmtPrice(rewardDiscount)})</span><span>100%</span></div>
+           <div class="cart-reward-track"><div class="cart-reward-fill" style="width:100%;"></div></div>`
+        : `<div class="cart-reward-text"><span>🎁 باقي لك <strong>${fmtPrice(remaining)}</strong> وتفتح خصم ${rewardPct}% تلقائي!</span><span>${pctBar}%</span></div>
+           <div class="cart-reward-track"><div class="cart-reward-fill" style="width:${pctBar}%;"></div></div>`;
+    } else {
+      rewardBar.classList.add("hidden");
+      rewardBar.innerHTML = "";
+    }
+  }
 
   if ($("cartCount")) $("cartCount").textContent = String(qty);
   if ($("cartTotalQty")) $("cartTotalQty").textContent = String(qty);
@@ -2170,6 +2214,9 @@ export function requireVerifiedUser() {
 }
 
 function openAuthModal(mode = "login") {
+  pendingGoogleLinkCred = null;
+  pendingGoogleLinkEmail = "";
+  $("authLinkInfo")?.classList.add("hidden");
   $("authStep1")?.classList.remove("hidden");
   $("authStep2")?.classList.add("hidden");
   setAuthMode(mode);
@@ -2304,10 +2351,17 @@ async function handleVerifyOtpSubmit() {
   }
 }
 
+function isGoogleLinked(user = state.currentUser) {
+  if (!user || !Array.isArray(user.providerData)) return false;
+  return user.providerData.some((p) => p && p.providerId === "google.com");
+}
+
 async function handleGoogleSignIn() {
   const btn = $("googleSignInBtn");
   const errBox = $("authError");
+  const infoBox = $("authLinkInfo");
   errBox?.classList.add("hidden");
+  infoBox?.classList.add("hidden");
   if (btn) btn.disabled = true;
   try {
     const cred = await signInWithPopup(auth, googleProvider);
@@ -2317,19 +2371,47 @@ async function handleGoogleSignIn() {
     const lastName = parts.slice(1).join(" ") || "";
     const userRef = doc(db, "users", user.uid);
     const existing = await getDoc(userRef).catch(() => null);
-    const baseData = { uid: user.uid, email: user.email, otpVerified: true, provider: "google", lastLoginAt: Date.now() };
+    const baseData = {
+      uid: user.uid,
+      email: user.email,
+      otpVerified: true,
+      googleLinked: true,
+      lastLoginAt: Date.now()
+    };
     if (!existing || !existing.exists()) {
       baseData.firstName = firstName;
       baseData.lastName = lastName;
       baseData.whatsapp = "";
+      baseData.provider = "google";
       baseData.createdAt = Date.now();
     }
     await setDoc(userRef, baseData, { merge: true });
+    pendingGoogleLinkCred = null;
+    pendingGoogleLinkEmail = "";
     closeModal("authModal");
-    showToast(`أهلاً بك يا ${firstName}!`, "success");
+    showToast(`أهلاً بك يا ${existing?.exists() && existing.data()?.firstName ? existing.data().firstName : firstName}!`, "success");
   } catch (err) {
     const code = err?.code || "";
     if (code === "auth/popup-closed-by-user") return;
+
+    // إذا كان البريد مسجلاً مسبقاً بكلمة مرور: نطلب كلمة المرور مرة واحدة ونربط Google تلقائياً بنفس الحساب
+    if (code === "auth/account-exists-with-different-credential") {
+      const pendingCred = GoogleAuthProvider.credentialFromError(err);
+      const email = err?.customData?.email || "";
+      if (pendingCred && email) {
+        pendingGoogleLinkCred = pendingCred;
+        pendingGoogleLinkEmail = email.toLowerCase();
+        setAuthMode("login");
+        if ($("authEmail")) $("authEmail").value = email;
+        if (infoBox) {
+          infoBox.textContent = `البريد (${email}) مسجّل مسبقاً بكلمة مرور. أدخل كلمة المرور مرة واحدة الآن وسيتم ربطه بحساب Google تلقائياً!`;
+          infoBox.classList.remove("hidden");
+        }
+        $("authPassword")?.focus();
+        return;
+      }
+    }
+
     if (errBox) {
       errBox.textContent = code === "auth/operation-not-allowed"
         ? "تسجيل الدخول بحساب Google غير مفعّل في Firebase Authentication بعد."
@@ -2341,11 +2423,65 @@ async function handleGoogleSignIn() {
   }
 }
 
+async function handleLinkGoogleAccount() {
+  const user = state.currentUser;
+  if (!user) return;
+  if (isGoogleLinked(user)) {
+    return showToast("حسابك مربوط بالفعل بحساب Google", "info");
+  }
+  const btn = $("accLinkGoogleBtn");
+  const expectedEmail = String(user.email || "").trim().toLowerCase();
+  if (btn) { btn.disabled = true; }
+  try {
+    const hintProvider = new GoogleAuthProvider();
+    hintProvider.setCustomParameters({
+      prompt: "select_account",
+      login_hint: expectedEmail
+    });
+    const res = await linkWithPopup(user, hintProvider);
+    const linkedGoogle = (res.user.providerData || []).find((p) => p && p.providerId === "google.com");
+    const googleEmail = String(linkedGoogle?.email || "").trim().toLowerCase();
+
+    // التحقق الصارم من أن بريد Google مطابق تماماً للبريد المسجّل في المتجر
+    if (expectedEmail && googleEmail && googleEmail !== expectedEmail) {
+      try { await unlink(res.user, "google.com"); } catch {}
+      showToast(`يجب اختيار نفس البريد المسجّل في حسابك (${expectedEmail}) ليتم الربط`, "error");
+      return;
+    }
+
+    await setDoc(doc(db, "users", user.uid), {
+      googleLinked: true,
+      otpVerified: true,
+      updatedAt: Date.now()
+    }, { merge: true });
+    state.userProfile = { ...(state.userProfile || {}), googleLinked: true, otpVerified: true };
+    updateAuthHeaderUI();
+    openAccountModal();
+    showToast("تم ربط حسابك بحساب Google بنجاح! يمكنك الآن الدخول السريع به دائماً", "success");
+  } catch (err) {
+    const code = err?.code || "";
+    if (code === "auth/popup-closed-by-user") return;
+    if (code === "auth/provider-already-linked") {
+      openAccountModal();
+      showToast("حسابك مربوط بالفعل بحساب Google", "info");
+      return;
+    }
+    if (code === "auth/credential-already-in-use" || code === "auth/email-already-in-use") {
+      showToast("حساب Google هذا مرتبط بحساب آخر في المتجر بالفعل.", "error");
+      return;
+    }
+    showToast(mapAuthError(err), "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 export function openAccountModal() {
   if (!state.currentUser) return openAuthModal("login");
   const fullName = getCustomerDisplayName();
   const initials = fullName.split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "AM";
   const verified = isUserVerified();
+  const googleLinked = isGoogleLinked(state.currentUser);
   if ($("accAvatarInitials")) $("accAvatarInitials").textContent = initials;
   if ($("accFullName")) $("accFullName").textContent = fullName;
   if ($("accEmail")) $("accEmail").textContent = state.currentUser.email;
@@ -2359,6 +2495,16 @@ export function openAccountModal() {
   if ($("accLastName")) $("accLastName").value = state.userProfile?.lastName || parts.slice(1).join(" ") || "";
   if ($("accWhatsapp")) $("accWhatsapp").value = state.userProfile?.whatsapp || "";
   $("accVerifyNowBtn")?.classList.toggle("hidden", verified);
+
+  // تحديث حالة ربط حساب Google داخل نافذة حسابي
+  $("accGoogleLinkedBadge")?.classList.toggle("hidden", !googleLinked);
+  $("accLinkGoogleBtn")?.classList.toggle("hidden", googleLinked);
+  if ($("accGoogleLinkHint")) {
+    $("accGoogleLinkHint").textContent = googleLinked
+      ? `مربوط بنفس بريدك (${state.currentUser.email}) — يمكنك تسجيل الدخول السريع بـ Google في أي وقت.`
+      : `اربط حسابك بنفس بريدك (${state.currentUser.email}) لتتمكن من الدخول السريع بحساب Google.`;
+  }
+
   openModal("accountModal");
 }
 
@@ -2634,11 +2780,13 @@ function bindGlobalEvents() {
         giftEmail: $("ordGiftEmail")?.value.trim() || "",
         giftMessage: $("ordGiftMsg")?.value.trim() || "",
         note: $("ordNote")?.value.trim() || "",
+        refSource: getActiveRefSource(),
         status: "قيد المراجعة",
         createdAt: Date.now()
       });
 
-      notifyTelegram(`🧾 طلب جديد في ${state.settings.storeName}\nالعميل: ${customerName} (${state.currentUser.email})\nالمنتج: ${productName}\nالمبلغ: ${fmtPrice(amount)}\nالإيصال: ${receipt}`);
+      const activeRef = getActiveRefSource();
+      notifyTelegram(`🧾 طلب جديد في ${state.settings.storeName}\nالعميل: ${customerName} (${state.currentUser.email})\nالمنتج: ${productName}\nالمبلغ: ${fmtPrice(amount)}\nالإيصال: ${receipt}${activeRef ? `\n🔗 مصدر الإحالة: ?ref=${activeRef}` : ""}`);
 
       // تنظيف السلة المتروكة إذا تم الطلب من السلة
       if (prefillOrderData) {
@@ -2798,10 +2946,25 @@ function bindGlobalEvents() {
     btn.disabled = true; btn.textContent = "جاري التحقق...";
     try {
       const cred = await signInWithEmailAndPassword(auth, email, pass);
-      setDoc(doc(db, "users", cred.user.uid), { uid: cred.user.uid, email: cred.user.email, lastLoginAt: Date.now() }, { merge: true }).catch(() => {});
+      let linkedNow = false;
+      if (pendingGoogleLinkCred && (!pendingGoogleLinkEmail || pendingGoogleLinkEmail === email.toLowerCase())) {
+        try {
+          await linkWithCredential(cred.user, pendingGoogleLinkCred);
+          linkedNow = true;
+        } catch {}
+        pendingGoogleLinkCred = null;
+        pendingGoogleLinkEmail = "";
+        $("authLinkInfo")?.classList.add("hidden");
+      }
+      setDoc(doc(db, "users", cred.user.uid), {
+        uid: cred.user.uid,
+        email: cred.user.email,
+        ...(linkedNow ? { googleLinked: true, otpVerified: true } : {}),
+        lastLoginAt: Date.now()
+      }, { merge: true }).catch(() => {});
       $("authForm")?.reset();
       closeModal("authModal");
-      showToast("أهلاً بعودتك!", "success");
+      showToast(linkedNow ? "تم تسجيل الدخول وربط حسابك بـ Google بنجاح!" : "أهلاً بعودتك!", "success");
     } catch (err) { showErr(mapAuthError(err)); }
     finally { btn.disabled = false; btn.textContent = "دخول"; }
   });
@@ -2826,6 +2989,7 @@ function bindGlobalEvents() {
     finally { btn.disabled = false; }
   });
   on("accOpenOrdersBtn", "click", () => { closeModal("accountModal"); openOrdersModal("list"); });
+  on("accLinkGoogleBtn", "click", handleLinkGoogleAccount);
   on("accVerifyNowBtn", "click", () => { closeModal("accountModal"); if (state.currentUser) startEmailVerificationFlow(state.currentUser, getCustomerDisplayName()); });
   on("accSignOutBtn", "click", async () => {
     closeModal("accountModal");
@@ -3002,6 +3166,34 @@ function bindAuthAndFirestore() {
   });
 }
 
+const REF_STORAGE_KEY = "amh_ref_source_v1";
+const REF_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function captureReferralSource() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("ref") || params.get("utm_source") || "";
+    const clean = String(raw).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    if (!clean) return;
+    const prev = loadJson(REF_STORAGE_KEY, null);
+    saveJson(REF_STORAGE_KEY, { code: clean, at: Date.now() });
+    if (!prev || prev.code !== clean || (Date.now() - (Number(prev.at) || 0)) > 3600000) {
+      setDoc(doc(db, "referral_visits", clean), {
+        code: clean,
+        visits: increment(1),
+        lastVisitAt: Date.now()
+      }, { merge: true }).catch(() => {});
+    }
+  } catch {}
+}
+
+export function getActiveRefSource() {
+  const saved = loadJson(REF_STORAGE_KEY, null);
+  if (!saved || !saved.code) return "";
+  if (saved.at && (Date.now() - Number(saved.at)) > REF_TTL_MS) return "";
+  return String(saved.code);
+}
+
 function init() {
   renderSettingsToStore();
   renderCart();
@@ -3009,6 +3201,7 @@ function init() {
   initPwa();
   try { bindGlobalEvents(); } catch (err) { console.error("bindGlobalEvents error:", err); }
   try { bindAuthAndFirestore(); } catch (err) { console.error("bindAuthAndFirestore error:", err); }
+  try { captureReferralSource(); } catch {}
   try { checkIncomingGiftLink(); } catch (err) { console.error("checkIncomingGiftLink error:", err); }
 }
 
