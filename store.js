@@ -22,7 +22,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=27";
+} from "./firebase-config.js?v=28";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -398,7 +398,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=27")
+    adminInitPromise = import("./admin.js?v=28")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -434,6 +434,8 @@ export function applyTheme(theme) {
   const b2 = $("admQuickThemeBtn");
   if (b1) b1.innerHTML = icon;
   if (b2) b2.innerHTML = icon;
+  if ($("mobDrawerThemeIcon")) $("mobDrawerThemeIcon").innerHTML = icon;
+  if ($("mobDrawerThemeLabel")) $("mobDrawerThemeLabel").textContent = t === "dark" ? "التبديل للوضع النهاري" : "التبديل للوضع الليلي";
 }
 
 /* =====================================================================
@@ -447,6 +449,7 @@ export function renderSettingsToStore() {
 
   document.title = `${name} | ${sub}`;
   if ($("headerStoreName")) $("headerStoreName").textContent = name;
+  if ($("mobDrawerStoreName")) $("mobDrawerStoreName").textContent = name;
   if ($("headerStoreSub")) $("headerStoreSub").textContent = sub;
   if ($("footerStoreName")) $("footerStoreName").textContent = name;
 
@@ -468,6 +471,7 @@ export function renderSettingsToStore() {
 
   const tgUrl = tgLink();
   if ($("heroTelegramLink")) $("heroTelegramLink").href = tgUrl;
+  if ($("mobDrawerTgLink")) $("mobDrawerTgLink").href = tgUrl;
   if ($("footerTelegramLink")) {
     $("footerTelegramLink").href = tgUrl;
     $("footerTelegramLink").textContent = `تيليجرام @${handle}`;
@@ -1221,6 +1225,11 @@ export function updateWishlistUI() {
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
   }
+  const mobBadge = $("mobDrawerWishlistCount");
+  if (mobBadge) {
+    mobBadge.textContent = String(count);
+    mobBadge.classList.toggle("hidden", count === 0);
+  }
 }
 
 export function toggleWishlist(productId) {
@@ -1924,6 +1933,24 @@ function updateAuthHeaderUI() {
     adminBtn?.classList.add("hidden");
     verifyBanner?.classList.add("hidden");
   }
+
+  // تحديث القائمة الجانبية للجوال
+  const mobAdminBtn = $("mobDrawerAdminBtn");
+  mobAdminBtn?.classList.toggle("hidden", !admin);
+  const mobName = $("mobDrawerUserName");
+  const mobSub = $("mobDrawerUserSub");
+  const mobAv = $("mobDrawerAvatar");
+  if (user) {
+    const fullName = getCustomerDisplayName();
+    const initials = fullName.split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "AM";
+    if (mobName) mobName.textContent = fullName;
+    if (mobSub) mobSub.textContent = user.email || "إدارة الحساب";
+    if (mobAv) mobAv.textContent = initials;
+  } else {
+    if (mobName) mobName.textContent = "تسجيل الدخول / حساب جديد";
+    if (mobSub) mobSub.textContent = "سجّل دخولك لمتابعة طلباتك ومكتبتك";
+    if (mobAv) mobAv.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+  }
 }
 
 function initPwa() {
@@ -1932,14 +1959,19 @@ function initPwa() {
     e.preventDefault();
     deferredPwaPrompt = e;
     $("installPwaBtn")?.classList.add("is-ready");
+    $("mobDrawerInstallBtn")?.classList.add("is-ready");
   });
-  on("installPwaBtn", "click", async () => {
+  const triggerInstall = async () => {
     if (!deferredPwaPrompt) return;
+    closeModal("mobileMenuDrawer");
     deferredPwaPrompt.prompt();
     try { await deferredPwaPrompt.userChoice; } catch {}
     deferredPwaPrompt = null;
     $("installPwaBtn")?.classList.remove("is-ready");
-  });
+    $("mobDrawerInstallBtn")?.classList.remove("is-ready");
+  };
+  on("installPwaBtn", "click", triggerInstall);
+  on("mobDrawerInstallBtn", "click", triggerInstall);
 }
 
 function mapAuthError(err) {
@@ -1983,7 +2015,7 @@ function bindGlobalEvents() {
         settleConfirm(false);
         return;
       }
-      ["lightboxModal", "receiptModal", "productModal", "wishlistModal", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
+      ["lightboxModal", "receiptModal", "productModal", "wishlistModal", "mobileMenuDrawer", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
     }
   });
 
@@ -1999,6 +2031,34 @@ function bindGlobalEvents() {
   };
   on("themeToggle", "click", toggleTheme);
   on("admQuickThemeBtn", "click", toggleTheme);
+  on("mobDrawerThemeBtn", "click", toggleTheme);
+
+  // القائمة الجانبية للجوال
+  on("mobileMenuBtn", "click", () => openModal("mobileMenuDrawer"));
+  on("mobDrawerAccountBtn", "click", () => {
+    closeModal("mobileMenuDrawer");
+    if (state.currentUser) openAccountModal();
+    else openAuthModal("login");
+  });
+  on("mobDrawerAdminBtn", "click", () => {
+    closeModal("mobileMenuDrawer");
+    switchView("admin");
+  });
+  on("mobDrawerOrdersBtn", "click", () => {
+    closeModal("mobileMenuDrawer");
+    openOrdersModal("list");
+  });
+  on("mobDrawerWishlistBtn", "click", () => {
+    closeModal("mobileMenuDrawer");
+    renderWishlistModal();
+    openModal("wishlistModal");
+  });
+  document.querySelectorAll("[data-mob-nav-link]").forEach((a) => {
+    a.addEventListener("click", () => {
+      closeModal("mobileMenuDrawer");
+      if (state.activeProductId) closeProductPage({ pushHistory: true });
+    });
+  });
 
   // التنقل بين المتجر ولوحة المطور وصفحة المنتج
   on("brandBtn", "click", () => { closeProductPage({ pushHistory: true }); switchView("store"); });

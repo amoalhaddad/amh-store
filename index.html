@@ -21,7 +21,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=27" />
+  <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body>
 
@@ -37,13 +37,18 @@
 
     <header class="site-header">
       <div class="container header-inner">
-        <button type="button" class="brand" id="brandBtn" aria-label="العودة للرئيسية">
-          <span class="brand-mark">AMH</span>
-          <span class="brand-name">
-            <strong id="headerStoreName">متجر AMH</strong>
-            <small id="headerStoreSub">منتجات رقمية فورية</small>
-          </span>
-        </button>
+        <div class="header-start">
+          <button type="button" id="mobileMenuBtn" class="btn btn-icon btn-ghost mobile-menu-btn" title="القائمة" aria-label="فتح القائمة الجانبية">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <button type="button" class="brand" id="brandBtn" aria-label="العودة للرئيسية">
+            <span class="brand-mark">AMH</span>
+            <span class="brand-name">
+              <strong id="headerStoreName">متجر AMH</strong>
+              <small id="headerStoreSub">منتجات رقمية فورية</small>
+            </span>
+          </button>
+        </div>
 
         <nav class="header-nav" aria-label="التنقل الرئيسي">
           <a href="#catalogSection">المنتجات</a>
@@ -52,21 +57,21 @@
         </nav>
 
         <div class="header-actions">
-          <button type="button" id="installPwaBtn" class="btn btn-sm btn-ghost install-pwa-btn" title="تثبيت التطبيق">
+          <button type="button" id="installPwaBtn" class="btn btn-sm btn-ghost install-pwa-btn desktop-only-action" title="تثبيت التطبيق">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span class="btn-label-hide-sm">تثبيت</span>
           </button>
 
-          <button type="button" id="themeToggle" class="btn btn-icon btn-ghost" title="تبديل المظهر" aria-label="تبديل المظهر">
+          <button type="button" id="themeToggle" class="btn btn-icon btn-ghost desktop-only-action" title="تبديل المظهر" aria-label="تبديل المظهر">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
 
-          <button type="button" id="myOrdersBtn" class="btn btn-ghost">
+          <button type="button" id="myOrdersBtn" class="btn btn-ghost desktop-only-action">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
             <span class="btn-label-hide-sm">طلباتي</span>
           </button>
 
-          <button type="button" id="wishlistBtn" class="btn btn-ghost" title="المفضلة" aria-label="المفضلة">
+          <button type="button" id="wishlistBtn" class="btn btn-ghost desktop-only-action" title="المفضلة" aria-label="المفضلة">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
             <span id="wishlistCount" class="cart-count hidden">0</span>
           </button>
@@ -77,9 +82,9 @@
             <span id="cartCount" class="cart-count">0</span>
           </button>
 
-          <button type="button" id="authBtn" class="btn btn-primary">دخول</button>
+          <button type="button" id="authBtn" class="btn btn-primary desktop-only-action">دخول</button>
 
-          <button type="button" id="adminBtn" class="btn btn-sm hidden" style="border-color:var(--accent);color:var(--accent);" title="إدارة المتجر">
+          <button type="button" id="adminBtn" class="btn btn-sm hidden desktop-only-action" style="border-color:var(--accent);color:var(--accent);" title="إدارة المتجر">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
             <span>الإدارة</span>
           </button>
@@ -492,6 +497,99 @@
     </div>
   </div>
 
+  <!-- القائمة الجانبية للجوال (Mobile Navigation Sidebar) -->
+  <div id="mobileMenuDrawer" class="drawer-backdrop is-start hidden" role="dialog" aria-modal="true" aria-label="القائمة الجانبية">
+    <aside class="drawer drawer-start">
+      <div class="drawer-head">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <span class="brand-mark" style="width:32px;height:32px;font-size:0.75rem;border-radius:8px;">AMH</span>
+          <strong id="mobDrawerStoreName" style="font-size:0.98rem;">متجر AMH</strong>
+        </div>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="mobileMenuDrawer" aria-label="إغلاق القائمة">✕</button>
+      </div>
+
+      <div class="drawer-body mob-drawer-body">
+        <!-- بطاقة حساب المستخدم أو الدخول -->
+        <button type="button" id="mobDrawerAccountBtn" class="mob-drawer-profile">
+          <div class="avatar-circle" id="mobDrawerAvatar" style="width:40px;height:40px;font-size:0.85rem;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <div class="mob-drawer-profile-info">
+            <strong id="mobDrawerUserName">تسجيل الدخول / حساب جديد</strong>
+            <span id="mobDrawerUserSub">سجّل دخولك لمتابعة طلباتك ومكتبتك</span>
+          </div>
+          <span style="color:var(--ink-muted);font-size:1.1rem;">‹</span>
+        </button>
+
+        <!-- زر لوحة الإدارة (يظهر للمدير فقط) -->
+        <button type="button" id="mobDrawerAdminBtn" class="mob-drawer-item is-admin hidden">
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>لوحة الإدارة والتعديل</span>
+          </span>
+          <span class="badge badge-accent">المطور</span>
+        </button>
+
+        <div class="mob-drawer-group-title">حسابي ومشترياتي</div>
+        <button type="button" id="mobDrawerOrdersBtn" class="mob-drawer-item">
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>طلباتي ومكتبتي</span>
+          </span>
+        </button>
+
+        <button type="button" id="mobDrawerWishlistBtn" class="mob-drawer-item">
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span>المفضلة</span>
+          </span>
+          <span id="mobDrawerWishlistCount" class="cart-count hidden">0</span>
+        </button>
+
+        <div class="mob-drawer-group-title">أقسام المتجر</div>
+        <a href="#catalogSection" class="mob-drawer-item" data-mob-nav-link>
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span>المنتجات</span>
+          </span>
+        </a>
+        <a href="#reviewsSection" class="mob-drawer-item" data-mob-nav-link>
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>آراء العملاء</span>
+          </span>
+        </a>
+        <a href="#faqSection" class="mob-drawer-item" data-mob-nav-link>
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>الأسئلة الشائعة</span>
+          </span>
+        </a>
+        <a id="mobDrawerTgLink" href="https://t.me/A_mh2" target="_blank" rel="noopener" class="mob-drawer-item">
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>تواصل معنا عبر تيليجرام</span>
+          </span>
+        </a>
+
+        <div class="mob-drawer-group-title">المظهر والتطبيق</div>
+        <button type="button" id="mobDrawerThemeBtn" class="mob-drawer-item">
+          <span class="mob-drawer-item-left">
+            <span id="mobDrawerThemeIcon" style="display:inline-flex;align-items:center;"></span>
+            <span id="mobDrawerThemeLabel">الوضع الليلي</span>
+          </span>
+        </button>
+
+        <button type="button" id="mobDrawerInstallBtn" class="mob-drawer-item install-pwa-btn">
+          <span class="mob-drawer-item-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>تثبيت التطبيق على الجوال</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+  </div>
+
   <!-- درج السلة -->
   <div id="cartDrawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="سلة المشتريات">
     <aside class="drawer">
@@ -726,6 +824,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=27"></script>
+  <script type="module" src="./store.js?v=28"></script>
 </body>
 </html>

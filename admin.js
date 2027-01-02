@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=27";
+} from "./firebase-config.js?v=28";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -30,7 +30,7 @@ import {
   sendBrandedEmail,
   notifyTelegram,
   getProductSalesCount
-} from "./store.js?v=27";
+} from "./store.js?v=28";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
