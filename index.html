@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=41" />
+  <link rel="stylesheet" href="styles.css?v=42" />
 </head>
 <body>
 
@@ -502,11 +502,13 @@
         </div>
       </div>
 
-      <form id="accountProfileForm">
+      <div id="accAdminNameHint" class="auth-link-info hidden" style="margin:0 0 12px;">👑 وضع الإدارة: يمكنك وضع أي اسم تريده وبأي عدد حروف بدون قيود العملاء.</div>
+
+      <form id="accountProfileForm" novalidate>
         <div class="form-grid-2">
           <div class="field">
             <label for="accFirstName">الاسم الأول</label>
-            <input type="text" id="accFirstName" class="input" required />
+            <input type="text" id="accFirstName" class="input" />
           </div>
           <div class="field">
             <label for="accLastName"><span>الاسم الأخير</span><span class="field-hint">اختياري</span></label>
@@ -517,6 +519,7 @@
           <label for="accWhatsapp">رقم الواتساب (اختياري)</label>
           <input type="tel" id="accWhatsapp" class="input" style="direction:ltr;text-align:left;" placeholder="05XXXXXXXX" />
         </div>
+        <div id="accSaveError" class="form-error hidden" style="margin:0 0 10px;"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
           <button type="submit" id="saveAccountBtn" class="btn btn-primary" style="flex:1;">حفظ التغييرات</button>
           <button type="button" id="accOpenOrdersBtn" class="btn">طلباتي ومكتبتي</button>
@@ -958,6 +961,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=41"></script>
+  <script type="module" src="./store.js?v=42"></script>
 </body>
 </html>

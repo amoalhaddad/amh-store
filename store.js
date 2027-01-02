@@ -27,7 +27,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=41";
+} from "./firebase-config.js?v=42";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -316,7 +316,36 @@ export function showToast(msg, type = "info") {
     el.style.opacity = "0";
     el.style.transition = "opacity 0.2s ease";
     setTimeout(() => el.remove(), 220);
-  }, 3200);
+  }, type === "error" ? 5500 : 3200);
+}
+
+export function explainSaveError(err) {
+  const code = String(err?.code || "").toLowerCase();
+  const rawMsg = String(err?.message || "").trim();
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return "لا يوجد اتصال بالإنترنت حالياً.";
+  }
+  if (code.includes("permission-denied")) {
+    return "تم رفض الصلاحية من قواعد Firebase (permission-denied) — تأكد من Firestore Rules لحسابك.";
+  }
+  if (code.includes("unauthenticated") || code.includes("requires-recent-login")) {
+    return "انتهت جلسة الدخول — سجّل خروج ثم أعد الدخول وحاول مرة أخرى.";
+  }
+  if (code.includes("network") || code.includes("unavailable")) {
+    return "تعذر الاتصال بخادم Firebase — تحقق من الإنترنت وحاول مجدداً.";
+  }
+  if (code.includes("invalid-argument")) {
+    return "قيمة أو صيغة البيانات غير مدعومة في قاعدة البيانات (invalid-argument).";
+  }
+  if (code.includes("resource-exhausted")) {
+    return "تم تجاوز الحد المؤقت لقاعدة البيانات (resource-exhausted).";
+  }
+  if (code.includes("deadline-exceeded") || code.includes("aborted")) {
+    return "انتهت مهلة الاتصال أثناء الحفظ — أعد المحاولة.";
+  }
+  if (code) return `خطأ Firebase (${code})${rawMsg ? `: ${rawMsg.slice(0, 100)}` : ""}`;
+  if (rawMsg) return rawMsg.slice(0, 120);
+  return "خطأ غير متوقع أثناء الاتصال بقاعدة البيانات.";
 }
 
 export function confirmDialog({ title = "تأكيد الإجراء", message = "هل أنت متأكد؟", okLabel = "تأكيد", danger = true } = {}) {
@@ -431,7 +460,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=41")
+    adminInitPromise = import("./admin.js?v=42")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -1788,8 +1817,8 @@ function bindAdminReviewControls(container) {
       try {
         await updateDoc(doc(db, "reviews", id), { adminReply: reply, adminReplyAt: Date.now() });
         showToast("تم حفظ رد المتجر بنجاح", "success");
-      } catch {
-        showToast("تعذر حفظ الرد", "error");
+      } catch (err) {
+        showToast(`تعذر حفظ الرد — السبب: ${explainSaveError(err)}`, "error");
       } finally {
         btn.disabled = false;
       }
@@ -2998,10 +3027,15 @@ export function openAccountModal() {
       ? `<span class="badge badge-success"><span class="status-dot"></span>حساب موثّق</span>`
       : `<span class="badge badge-warning"><span class="status-dot"></span>بانتظار توثيق البريد</span>`;
   }
+  const admin = isAdminUser();
   const parts = fullName.split(/\s+/);
-  if ($("accFirstName")) $("accFirstName").value = state.userProfile?.firstName || parts[0] || "";
-  if ($("accLastName")) $("accLastName").value = state.userProfile?.lastName || parts.slice(1).join(" ") || "";
+  const savedFirst = state.userProfile && state.userProfile.firstName !== undefined ? state.userProfile.firstName : (parts[0] || "");
+  const savedLast = state.userProfile && state.userProfile.lastName !== undefined ? state.userProfile.lastName : parts.slice(1).join(" ");
+  if ($("accFirstName")) $("accFirstName").value = savedFirst;
+  if ($("accLastName")) $("accLastName").value = savedLast;
   if ($("accWhatsapp")) $("accWhatsapp").value = state.userProfile?.whatsapp || "";
+  $("accAdminNameHint")?.classList.toggle("hidden", !admin);
+  $("accSaveError")?.classList.add("hidden");
   $("accVerifyNowBtn")?.classList.toggle("hidden", verified);
 
   // تحديث حالة ربط حساب Google داخل نافذة حسابي
@@ -3497,6 +3531,8 @@ function bindGlobalEvents() {
       const lastName = $("authLastName")?.value.trim() || "";
       const whatsapp = $("authWhatsapp")?.value.trim() || "";
       if (!firstName) return showErr("يرجى كتابة الاسم الأول.");
+      if (firstName.length < 2) return showErr("الاسم الأول يجب أن يكون حرفين على الأقل.");
+      if (firstName.length > 40 || lastName.length > 40) return showErr("الاسم طويل جداً (الحد الأقصى 40 حرفاً).");
       if (pass.length < 6) return showErr("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
       const btn = $("authSubmitBtn");
       btn.disabled = true; btn.textContent = "جاري إنشاء الحساب...";
@@ -3542,24 +3578,58 @@ function bindGlobalEvents() {
     finally { btn.disabled = false; btn.textContent = "دخول"; }
   });
 
-  // نافذة حسابي
+  // نافذة حسابي (V42: صلاحية حرة للأدمن بدون قيود حروف + توضيح سبب أي خطأ حفظ)
   on("accountProfileForm", "submit", async (e) => {
     e.preventDefault();
     if (!state.currentUser) return;
+    const admin = isAdminUser();
+    const errEl = $("accSaveError");
+    errEl?.classList.add("hidden");
+    const showAccErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.classList.remove("hidden");
+      }
+      showToast(msg, "error");
+    };
+
     const firstName = $("accFirstName")?.value.trim() || "";
     const lastName = $("accLastName")?.value.trim() || "";
     const whatsapp = $("accWhatsapp")?.value.trim() || "";
-    if (!firstName) return showToast("أدخل الاسم الأول", "error");
+
+    if (!admin) {
+      if (!firstName) return showAccErr("أدخل الاسم الأول.");
+      if (firstName.length < 2) return showAccErr("الاسم الأول يجب أن يكون حرفين على الأقل.");
+      if (firstName.length > 40 || lastName.length > 40) return showAccErr("الاسم طويل جداً (الحد الأقصى 40 حرفاً).");
+    } else if (!firstName && !lastName) {
+      return showAccErr("اكتب اسماً في حقل الاسم الأول أو الأخير.");
+    }
+
     const btn = $("saveAccountBtn");
     btn.disabled = true;
     try {
       const fullName = `${firstName} ${lastName}`.trim();
-      await setDoc(doc(db, "users", state.currentUser.uid), { uid: state.currentUser.uid, email: state.currentUser.email, firstName, lastName, whatsapp, updatedAt: Date.now() }, { merge: true });
+      const patch = {
+        uid: state.currentUser.uid,
+        email: state.currentUser.email,
+        firstName,
+        lastName,
+        whatsapp,
+        updatedAt: Date.now()
+      };
+      await setDoc(doc(db, "users", state.currentUser.uid), patch, { merge: true });
+      state.userProfile = { ...(state.userProfile || {}), ...patch };
       try { await updateProfile(state.currentUser, { displayName: fullName }); } catch {}
+      updateAuthHeaderUI();
       showToast("تم حفظ بيانات حسابك", "success");
       closeModal("accountModal");
-    } catch { showToast("تعذر حفظ البيانات", "error"); }
-    finally { btn.disabled = false; }
+    } catch (err) {
+      console.error("Account profile save error:", err);
+      const reason = explainSaveError(err);
+      showAccErr(`تعذر حفظ البيانات — السبب: ${reason}`);
+    } finally {
+      btn.disabled = false;
+    }
   });
   on("accOpenOrdersBtn", "click", () => { closeModal("accountModal"); openOrdersModal("list"); });
   on("accLinkGoogleBtn", "click", handleLinkGoogleAccount);

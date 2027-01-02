@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=41";
+} from "./firebase-config.js?v=42";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -31,8 +31,9 @@ import {
   notifyTelegram,
   getProductSalesCount,
   openGiftCardModal,
-  applyStoreAppearance
-} from "./store.js?v=41";
+  applyStoreAppearance,
+  explainSaveError
+} from "./store.js?v=42";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -1403,7 +1404,7 @@ async function saveEditorProduct(e) {
     renderCurrentSection();
   } catch (err) {
     console.error("saveProduct error:", err);
-    showToast("تعذر الحفظ — تأكد من صلاحية حساب المطور وحجم الصور", "error");
+    showToast(`تعذر حفظ المنتج — السبب: ${explainSaveError(err)}`, "error");
   } finally {
     if (b1) { b1.disabled = false; b1.textContent = adm.editingId ? "حفظ التعديلات" : "نشر المنتج الآن"; }
     if (b2) b2.disabled = false;
@@ -2211,8 +2212,8 @@ function renderReviewsSection(mount) {
         await updateDoc(doc(db, "reviews", id), { adminReply: reply, adminReplyAt: Date.now() });
         logAudit("الرد على تقييم عميل");
         showToast("تم حفظ رد المتجر بنجاح", "success");
-      } catch {
-        showToast("تعذر حفظ الرد", "error");
+      } catch (err) {
+        showToast(`تعذر حفظ الرد — السبب: ${explainSaveError(err)}`, "error");
       } finally {
         btn.disabled = false;
       }
@@ -2688,7 +2689,7 @@ function renderSettingsSection(mount) {
       showToast("تم حفظ إعدادات المتجر بنجاح", "success");
     } catch (err) {
       console.error("CMS save error:", err);
-      showToast("تعذر حفظ الإعدادات", "error");
+      showToast(`تعذر حفظ الإعدادات — السبب: ${explainSaveError(err)}`, "error");
     } finally {
       btn.disabled = false;
     }
@@ -2708,8 +2709,8 @@ function renderSettingsSection(mount) {
       await setDoc(doc(db, "settings", "store"), { trustStripEnabled: enabled, trustItems: clean }, { merge: true });
       logAudit(`تحديث شريط الثقة (${enabled ? `${clean.length} عناصر` : "مخفي"})`);
       showToast("تم حفظ إعدادات شريط الثقة", "success");
-    } catch {
-      showToast("تعذر حفظ شريط الثقة", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ شريط الثقة — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
@@ -2725,8 +2726,8 @@ function renderSettingsSection(mount) {
       }, { merge: true });
       logAudit(`تحديث شريط خصم السلة (${enabled ? `${pct}% عند ${threshold} ريال` : "متوقف"})`);
       showToast("تم حفظ إعدادات شريط خصم السلة", "success");
-    } catch {
-      showToast("تعذر حفظ إعدادات شريط السلة", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ إعدادات شريط السلة — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
@@ -2747,8 +2748,8 @@ function renderSettingsSection(mount) {
       logAudit(`إنشاء رابط تتبع جديد: ?ref=${code}`);
       showToast(`تم إنشاء رابط التتبع ?ref=${code}`, "success");
       renderReferralsEditor();
-    } catch {
-      showToast("تعذر حفظ رابط التتبع", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ رابط التتبع — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
@@ -2769,8 +2770,8 @@ function renderSettingsSection(mount) {
       logAudit(`إضافة كود خصم جديد: ${code}`);
       showToast(`تم إنشاء كود الخصم ${code}`, "success");
       renderCouponsEditor();
-    } catch {
-      showToast("تعذر حفظ كود الخصم", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ كود الخصم — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
@@ -2795,8 +2796,8 @@ function renderSettingsSection(mount) {
       applyStoreAppearance(accentColor, cardRadius);
       logAudit(`تحديث مظهر المتجر (${accentColor})`);
       showToast("تم حفظ مظهر المتجر بنجاح", "success");
-    } catch {
-      showToast("تعذر حفظ المظهر", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ المظهر — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
@@ -2820,8 +2821,8 @@ function renderSettingsSection(mount) {
       renderGiftPresetsEditor();
       logAudit(`تحديث عبارات الإهداء الجاهزة (${clean.length} عبارة)`);
       showToast("تم حفظ عبارات الإهداء بنجاح", "success");
-    } catch {
-      showToast("تعذر حفظ عبارات الإهداء", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ عبارات الإهداء — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
@@ -2836,8 +2837,8 @@ function renderSettingsSection(mount) {
       await setDoc(doc(db, "settings", "store"), { faqs: clean }, { merge: true });
       logAudit(`تحديث الأسئلة الشائعة (${clean.length} أسئلة)`);
       showToast("تم حفظ الأسئلة الشائعة", "success");
-    } catch {
-      showToast("تعذر حفظ الأسئلة", "error");
+    } catch (err) {
+      showToast(`تعذر حفظ الأسئلة — السبب: ${explainSaveError(err)}`, "error");
     }
   });
 
