@@ -26,7 +26,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=34";
+} from "./firebase-config.js?v=37";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -49,6 +49,11 @@ export const DEFAULT_SETTINGS = {
   cartRewardThreshold: 50,
   cartRewardDiscountPct: 15,
   referralLinks: [],
+  giftPresets: [
+    "استمتع باللعب يا بطل! 🎮",
+    "هدية لخويّي في السكواد 🔥",
+    "تستاهل كل خير 🎁"
+  ],
   trustStripEnabled: true,
   trustItems: [
     { icon: "shield", title: "دفع آمن ومعتمد", subtitle: "عبر بوابة Paylink بإيصال رسمي" },
@@ -181,6 +186,13 @@ export function formatDate(ts) {
 
 export function tgHandle() {
   return String(state.settings.telegramHandle || "A_mh2").replace(/^@+/, "").trim() || "A_mh2";
+}
+
+export function getGiftPresets() {
+  if (Array.isArray(state.settings.giftPresets)) {
+    return state.settings.giftPresets.map((x) => String(x || "").trim()).filter(Boolean);
+  }
+  return DEFAULT_SETTINGS.giftPresets.slice();
 }
 
 export function tgLink(text = "") {
@@ -409,7 +421,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=34")
+    adminInitPromise = import("./admin.js?v=37")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -509,6 +521,23 @@ export function renderSettingsToStore() {
   renderFaqs();
   if (state.productsLoaded) renderStore();
   renderCart();
+  if (state.activeProductId) {
+    const chipsBox = document.querySelector("#ppGiftPanel .pp-gift-chips");
+    const presets = getGiftPresets();
+    if (chipsBox) {
+      chipsBox.innerHTML = presets.map((txt) => `<button type="button" class="pp-gift-chip" data-gift-preset="${esc(txt)}">${esc(txt)}</button>`).join("");
+      chipsBox.classList.toggle("hidden", !presets.length);
+      chipsBox.querySelectorAll("[data-gift-preset]").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const msgInp = $("ppGiftMsg");
+          if (msgInp) {
+            msgInp.value = chip.getAttribute("data-gift-preset") || "";
+            msgInp.focus();
+          }
+        });
+      });
+    }
+  }
 }
 
 const TRUST_ICONS = {
@@ -1120,11 +1149,11 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
               <input type="email" id="ppGiftEmail" class="input" style="direction:ltr;text-align:right;" placeholder="بريد المستلم الإلكتروني (اختياري لإرسال الهدية تلقائياً)" />
               <input type="text" id="ppGiftMsg" class="input" placeholder="رسالة إهداء قصيرة (مثال: استمتع باللعب يا بطل! 🎮)" />
             </div>
-            <div class="pp-gift-chips" aria-label="رسائل إهداء جاهزة">
-              <button type="button" class="pp-gift-chip" data-gift-preset="استمتع باللعب يا بطل! 🎮">استمتع باللعب يا بطل! 🎮</button>
-              <button type="button" class="pp-gift-chip" data-gift-preset="هدية لخويّي في السكواد 🔥">هدية لخويّي في السكواد 🔥</button>
-              <button type="button" class="pp-gift-chip" data-gift-preset="تستاهل كل خير 🎁">تستاهل كل خير 🎁</button>
-            </div>
+            ${(() => {
+              const presets = getGiftPresets();
+              if (!presets.length) return "";
+              return `<div class="pp-gift-chips" aria-label="رسائل إهداء جاهزة">${presets.map((txt) => `<button type="button" class="pp-gift-chip" data-gift-preset="${esc(txt)}">${esc(txt)}</button>`).join("")}</div>`;
+            })()}
             <div class="pp-gift-actions">
               <button type="button" id="ppGiftAddCartBtn" class="btn btn-primary">إضافة كهدية للسلة 🎁</button>
               <button type="button" id="ppGiftBuyNowBtn" class="btn btn-success">دفع فوري كهدية</button>

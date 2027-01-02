@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=34";
+} from "./firebase-config.js?v=37";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -31,7 +31,7 @@ import {
   notifyTelegram,
   getProductSalesCount,
   openGiftCardModal
-} from "./store.js?v=34";
+} from "./store.js?v=37";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -55,6 +55,7 @@ const adm = {
   draftTrustItems: [],
   draftStoreLogo: "",
   draftReferrals: [],
+  draftGiftPresets: [],
   auditLogs: loadJson("amh_admin_audit", []),
   soundEnabled: loadJson("amh_admin_sound", true),
   seenPendingIds: new Set(),
@@ -2023,6 +2024,9 @@ function renderSettingsSection(mount) {
   adm.draftReferrals = Array.isArray(s.referralLinks)
     ? s.referralLinks.map((r) => ({ code: String(r.code || "").toLowerCase(), label: r.label || "", commissionPct: Number(r.commissionPct) || 0 }))
     : [];
+  adm.draftGiftPresets = Array.isArray(s.giftPresets)
+    ? s.giftPresets.map((txt) => String(txt || ""))
+    : DEFAULT_SETTINGS.giftPresets.slice();
 
   const issues = computeProductIssues();
   const payloadKb = Math.round(JSON.stringify(state.products).length / 1024);
@@ -2211,6 +2215,22 @@ function renderSettingsSection(mount) {
         </div>
       </div>
       <div id="couponsAdminList"></div>
+    </div>
+
+    <!-- إدارة عبارات الإهداء الجاهزة (V37) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>🎁 عبارات الإهداء الجاهزة</h2>
+          <p>تحكم بالجمل الجاهزة التي تظهر للعملاء بضغطة زر داخل لوحة «أهدِ هذا المنتج»</p>
+        </div>
+        <button type="button" class="btn btn-sm" id="addGiftPresetRowBtn">+ إضافة عبارة</button>
+      </div>
+      <div id="giftPresetsEditorWrap"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+        <button type="button" class="btn btn-primary btn-sm" id="saveGiftPresetsBtn">حفظ عبارات الإهداء</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="resetGiftPresetsBtn">استعادة الافتراضي</button>
+      </div>
     </div>
 
     <!-- إدارة الأسئلة الشائعة -->
@@ -2456,6 +2476,31 @@ function renderSettingsSection(mount) {
       renderCouponsEditor();
     } catch {
       showToast("تعذر حفظ كود الخصم", "error");
+    }
+  });
+
+  renderGiftPresetsEditor();
+  on("addGiftPresetRowBtn", "click", () => {
+    adm.draftGiftPresets.push("");
+    renderGiftPresetsEditor();
+    const inputs = $("giftPresetsEditorWrap")?.querySelectorAll("[data-gp-val]");
+    if (inputs && inputs.length) inputs[inputs.length - 1].focus();
+  });
+  on("resetGiftPresetsBtn", "click", () => {
+    adm.draftGiftPresets = DEFAULT_SETTINGS.giftPresets.slice();
+    renderGiftPresetsEditor();
+    showToast("تمت استعادة العبارات الافتراضية — اضغط حفظ لاعتمادها", "info");
+  });
+  on("saveGiftPresetsBtn", "click", async () => {
+    const clean = adm.draftGiftPresets.map((t) => String(t || "").trim()).filter(Boolean);
+    try {
+      await setDoc(doc(db, "settings", "store"), { giftPresets: clean }, { merge: true });
+      adm.draftGiftPresets = clean.slice();
+      renderGiftPresetsEditor();
+      logAudit(`تحديث عبارات الإهداء الجاهزة (${clean.length} عبارة)`);
+      showToast("تم حفظ عبارات الإهداء بنجاح", "success");
+    } catch {
+      showToast("تعذر حفظ عبارات الإهداء", "error");
     }
   });
 
@@ -2746,6 +2791,57 @@ function renderCouponsEditor() {
       } catch {
         showToast("تعذر حذف الكود", "error");
       }
+    });
+  });
+}
+
+function renderGiftPresetsEditor() {
+  const wrap = $("giftPresetsEditorWrap");
+  if (!wrap) return;
+  if (!adm.draftGiftPresets.length) {
+    wrap.innerHTML = `<div style="padding:12px;border:1px dashed var(--border-strong);border-radius:10px;font-size:0.82rem;color:var(--ink-muted);margin-bottom:10px;text-align:center;">لا توجد عبارات إهداء مضافة حالياً — اضغط «+ إضافة عبارة» لإضافة جملة جديدة.</div>`;
+    return;
+  }
+  wrap.innerHTML = adm.draftGiftPresets.map((txt, i) => `
+    <div class="gift-preset-edit-row">
+      <input type="text" class="input" data-gp-val="${i}" placeholder="اكتب عبارة إهداء (مثال: استمتع باللعب يا بطل! 🎮)" value="${esc(txt)}" style="min-height:36px;font-size:0.85rem;flex:1;" />
+      <div class="gift-preset-edit-actions">
+        <button type="button" class="btn btn-icon btn-sm" data-gp-up="${i}" title="تحريك لأعلى" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="btn btn-icon btn-sm" data-gp-down="${i}" title="تحريك لأسفل" ${i === adm.draftGiftPresets.length - 1 ? "disabled" : ""}>↓</button>
+        <button type="button" class="btn btn-sm btn-danger-soft" data-gp-del="${i}">حذف</button>
+      </div>
+    </div>
+  `).join("");
+
+  wrap.querySelectorAll("[data-gp-val]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      adm.draftGiftPresets[Number(inp.getAttribute("data-gp-val"))] = inp.value;
+    });
+  });
+  wrap.querySelectorAll("[data-gp-up]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-gp-up"));
+      if (idx <= 0) return;
+      const tmp = adm.draftGiftPresets[idx - 1];
+      adm.draftGiftPresets[idx - 1] = adm.draftGiftPresets[idx];
+      adm.draftGiftPresets[idx] = tmp;
+      renderGiftPresetsEditor();
+    });
+  });
+  wrap.querySelectorAll("[data-gp-down]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-gp-down"));
+      if (idx >= adm.draftGiftPresets.length - 1) return;
+      const tmp = adm.draftGiftPresets[idx + 1];
+      adm.draftGiftPresets[idx + 1] = adm.draftGiftPresets[idx];
+      adm.draftGiftPresets[idx] = tmp;
+      renderGiftPresetsEditor();
+    });
+  });
+  wrap.querySelectorAll("[data-gp-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      adm.draftGiftPresets.splice(Number(btn.getAttribute("data-gp-del")), 1);
+      renderGiftPresetsEditor();
     });
   });
 }
