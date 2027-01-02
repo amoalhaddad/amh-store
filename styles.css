@@ -3407,3 +3407,121 @@ html, body {
   font-weight: 600;
   line-height: 1.55;
 }
+
+
+/* =====================================================================
+   V36: Product Page Gift Activation Button & Inline Gift Panel
+   ===================================================================== */
+.btn-gift-product {
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.24), rgba(255, 107, 74, 0.14));
+  border: 1.5px solid #ff6b4a;
+  color: #2d1e5f;
+  font-weight: 700;
+}
+.btn-gift-product:hover:not(:disabled),
+.btn-gift-product.is-active {
+  background: linear-gradient(135deg, #ffd166, #ff6b4a);
+  border-color: #ff6b4a;
+  color: #2d1e5f;
+  box-shadow: 0 6px 18px rgba(255, 107, 74, 0.24);
+}
+[data-theme="dark"] .btn-gift-product {
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.16), rgba(255, 107, 74, 0.18));
+  border-color: #ffd166;
+  color: #ffd166;
+}
+[data-theme="dark"] .btn-gift-product:hover:not(:disabled),
+[data-theme="dark"] .btn-gift-product.is-active {
+  background: linear-gradient(135deg, #ffd166, #ff6b4a);
+  border-color: #ffd166;
+  color: #2d1e5f;
+}
+
+.pp-gift-panel {
+  padding: 15px;
+  border-radius: var(--radius);
+  background: #fffdf9;
+  border: 1.5px solid rgba(255, 107, 74, 0.42);
+  box-shadow: 0 8px 24px -12px rgba(45, 30, 95, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  animation: popIn 0.18s var(--ease);
+}
+[data-theme="dark"] .pp-gift-panel {
+  background: var(--surface-subtle);
+  border-color: rgba(255, 209, 102, 0.4);
+}
+
+.pp-gift-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pp-gift-panel-head strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #2d1e5f;
+}
+[data-theme="dark"] .pp-gift-panel-head strong {
+  color: #ffd166;
+}
+.pp-gift-panel-head small {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.pp-gift-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pp-gift-fields .input {
+  min-height: 38px;
+  font-size: 0.84rem;
+}
+
+.pp-gift-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pp-gift-chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.pp-gift-chip:hover {
+  border-color: #ff6b4a;
+  color: #2d1e5f;
+  background: rgba(255, 209, 102, 0.22);
+}
+[data-theme="dark"] .pp-gift-chip:hover {
+  border-color: #ffd166;
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.12);
+}
+
+.pp-gift-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+@media (max-width: 520px) {
+  .pp-gift-actions {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1102,6 +1102,33 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
           </button>
           <div class="pp-actions-row">
             <button type="button" id="ppAddCartBtn" class="btn btn-lg">إضافة للسلة</button>
+            <button type="button" id="ppGiftToggleBtn" class="btn btn-lg btn-gift-product" aria-expanded="false" aria-controls="ppGiftPanel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+              <span>أهدِ هذا المنتج</span>
+            </button>
+          </div>
+          <div id="ppGiftPanel" class="pp-gift-panel hidden" aria-label="تفاصيل إهداء المنتج">
+            <div class="pp-gift-panel-head">
+              <div>
+                <strong>🎁 إهداء لصديقك مع بطاقة هدية ورمز QR</strong>
+                <small>أدخل بيانات المستلم وستُجهّز له بطاقة إهداء جاهزة للمشاركة بعد الدفع</small>
+              </div>
+              <button type="button" id="ppGiftCloseBtn" class="btn btn-icon btn-sm btn-ghost" aria-label="إغلاق لوحة الإهداء">✕</button>
+            </div>
+            <div class="pp-gift-fields">
+              <input type="text" id="ppGiftTo" class="input" placeholder="اسم المستلم أو حسابه (مثال: فهد أو @fahad) *" />
+              <input type="email" id="ppGiftEmail" class="input" style="direction:ltr;text-align:right;" placeholder="بريد المستلم الإلكتروني (اختياري لإرسال الهدية تلقائياً)" />
+              <input type="text" id="ppGiftMsg" class="input" placeholder="رسالة إهداء قصيرة (مثال: استمتع باللعب يا بطل! 🎮)" />
+            </div>
+            <div class="pp-gift-chips" aria-label="رسائل إهداء جاهزة">
+              <button type="button" class="pp-gift-chip" data-gift-preset="استمتع باللعب يا بطل! 🎮">استمتع باللعب يا بطل! 🎮</button>
+              <button type="button" class="pp-gift-chip" data-gift-preset="هدية لخويّي في السكواد 🔥">هدية لخويّي في السكواد 🔥</button>
+              <button type="button" class="pp-gift-chip" data-gift-preset="تستاهل كل خير 🎁">تستاهل كل خير 🎁</button>
+            </div>
+            <div class="pp-gift-actions">
+              <button type="button" id="ppGiftAddCartBtn" class="btn btn-primary">إضافة كهدية للسلة 🎁</button>
+              <button type="button" id="ppGiftBuyNowBtn" class="btn btn-success">دفع فوري كهدية</button>
+            </div>
           </div>
           ${demoUrl ? `
             <a href="${esc(demoUrl)}" target="_blank" rel="noopener noreferrer" class="btn-demo-highlight">
@@ -1315,6 +1342,98 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
 
   on("ppBuyNowBtn", "click", () => buyProductNow(p));
   on("ppAddCartBtn", "click", () => addToCart(p));
+
+  const syncGiftFieldsToCart = ({ giftTo, giftEmail, giftMessage }) => {
+    const toggle = $("giftModeToggle");
+    if (toggle) toggle.checked = true;
+    $("cartGiftFields")?.classList.remove("hidden");
+    if ($("giftRecipientInput")) $("giftRecipientInput").value = giftTo;
+    if ($("giftRecipientEmailInput")) $("giftRecipientEmailInput").value = giftEmail;
+    if ($("giftMessageInput")) $("giftMessageInput").value = giftMessage;
+  };
+
+  const setGiftPanelOpen = (open) => {
+    const panel = $("ppGiftPanel");
+    const btn = $("ppGiftToggleBtn");
+    if (!panel || !btn) return;
+    panel.classList.toggle("hidden", !open);
+    btn.classList.toggle("is-active", open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      if ($("ppGiftTo") && !$("ppGiftTo").value.trim() && $("giftRecipientInput")?.value.trim()) {
+        $("ppGiftTo").value = $("giftRecipientInput").value.trim();
+      }
+      if ($("ppGiftEmail") && !$("ppGiftEmail").value.trim() && $("giftRecipientEmailInput")?.value.trim()) {
+        $("ppGiftEmail").value = $("giftRecipientEmailInput").value.trim();
+      }
+      if ($("ppGiftMsg") && !$("ppGiftMsg").value.trim() && $("giftMessageInput")?.value.trim()) {
+        $("ppGiftMsg").value = $("giftMessageInput").value.trim();
+      }
+      setTimeout(() => $("ppGiftTo")?.focus(), 40);
+    }
+  };
+
+  on("ppGiftToggleBtn", "click", () => {
+    const isHidden = $("ppGiftPanel")?.classList.contains("hidden");
+    setGiftPanelOpen(Boolean(isHidden));
+  });
+  on("ppGiftCloseBtn", "click", () => setGiftPanelOpen(false));
+
+  pageEl.querySelectorAll("[data-gift-preset]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const msgInp = $("ppGiftMsg");
+      if (msgInp) {
+        msgInp.value = chip.getAttribute("data-gift-preset") || "";
+        msgInp.focus();
+      }
+    });
+  });
+
+  on("ppGiftAddCartBtn", "click", () => {
+    const giftTo = $("ppGiftTo")?.value.trim() || "";
+    const giftEmail = $("ppGiftEmail")?.value.trim() || "";
+    const giftMessage = $("ppGiftMsg")?.value.trim() || "";
+    if (!giftTo) {
+      $("ppGiftTo")?.focus();
+      showToast("اكتب اسم المستلم أو حسابه أولاً 🎁", "error");
+      return;
+    }
+    syncGiftFieldsToCart({ giftTo, giftEmail, giftMessage });
+    addToCart(p);
+    showToast(`تمت إضافة «${p.title}» كهدية إلى السلة 🎁`, "success");
+  });
+
+  on("ppGiftBuyNowBtn", "click", () => {
+    const giftTo = $("ppGiftTo")?.value.trim() || "";
+    const giftEmail = $("ppGiftEmail")?.value.trim() || "";
+    const giftMessage = $("ppGiftMsg")?.value.trim() || "";
+    if (!giftTo) {
+      $("ppGiftTo")?.focus();
+      showToast("اكتب اسم المستلم أو حسابه أولاً 🎁", "error");
+      return;
+    }
+    const url = safeUrl(p.paylink, false);
+    if (!url) {
+      showToast("رابط الدفع لهذا المنتج غير متاح حالياً، تواصل معنا", "error");
+      return;
+    }
+    if (!requireVerifiedUser()) return;
+    syncGiftFieldsToCart({ giftTo, giftEmail, giftMessage });
+    prefillOrderData = {
+      productId: p.id,
+      productName: p.title,
+      amount: price,
+      giftTo,
+      giftEmail,
+      giftMessage,
+      couponCode: ""
+    };
+    try {
+      updateDoc(doc(db, "products", p.id), { clicks: increment(1) }).catch(() => {});
+    } catch {}
+    window.open(url, "_blank", "noopener,noreferrer");
+    showToast("تم فتح صفحة الدفع للهدية 🎁 — بعد الإتمام افتح «طلباتي» وستجد بيانات الإهداء جاهزة تلقائياً", "info");
+  });
   on("ppAddPairBundleBtn", "click", () => {
     const pairedProd = p.pairedProductId ? state.products.find((x) => x.id === p.pairedProductId && !x.hidden) : null;
     if (!pairedProd) return;
@@ -1854,9 +1973,17 @@ function populateOrderProductSelect() {
   sel.innerHTML = `${opts}<option value="__custom__">أكثر من منتج / طلب مخصص</option>`;
 
   if (prefillOrderData) {
-    sel.value = "__custom__";
-    $("ordCustomProdWrap")?.classList.remove("hidden");
-    if ($("ordCustomProduct")) $("ordCustomProduct").value = prefillOrderData.productName;
+    const hasSingleProd = Boolean(
+      prefillOrderData.productId && state.products.some((p) => p.id === prefillOrderData.productId)
+    );
+    if (hasSingleProd) {
+      sel.value = prefillOrderData.productId;
+      $("ordCustomProdWrap")?.classList.add("hidden");
+    } else {
+      sel.value = "__custom__";
+      $("ordCustomProdWrap")?.classList.remove("hidden");
+      if ($("ordCustomProduct")) $("ordCustomProduct").value = prefillOrderData.productName;
+    }
     if ($("ordGiftTo") && prefillOrderData.giftTo) $("ordGiftTo").value = prefillOrderData.giftTo;
     if ($("ordGiftEmail") && prefillOrderData.giftEmail) $("ordGiftEmail").value = prefillOrderData.giftEmail;
     if ($("ordGiftMsg") && prefillOrderData.giftMessage) $("ordGiftMsg").value = prefillOrderData.giftMessage;
