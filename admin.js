@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=37";
+} from "./firebase-config.js?v=38";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -31,7 +31,7 @@ import {
   notifyTelegram,
   getProductSalesCount,
   openGiftCardModal
-} from "./store.js?v=37";
+} from "./store.js?v=38";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -1961,9 +1961,60 @@ function renderReviewsSection(mount) {
     ? (state.reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / state.reviews.length).toFixed(1)
     : "—";
 
-  const filtered = state.reviews.filter((r) => adm.revStarFilter === "all" || String(r.rating) === adm.revStarFilter);
+  const filtered = state.reviews.filter((r) => {
+    if (adm.revStarFilter === "all") return true;
+    if (adm.revStarFilter === "3") return (Number(r.rating) || 0) <= 3;
+    return String(r.rating) === adm.revStarFilter;
+  });
+
+  const prodOpts = state.products.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("");
 
   mount.innerHTML = `
+    <!-- إضافة تقييم مباشر من الإدارة (V38) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>+ إضافة تقييم جديد من الإدارة</h2>
+          <p>أضف تقييمات عملاء موثّقة (من واتساب أو تيليجرام) بأي عدد تريده</p>
+        </div>
+      </div>
+      <form id="admAddReviewForm">
+        <div class="form-grid-3" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label for="admNewRevProd">المنتج</label>
+            <select id="admNewRevProd" class="select" style="min-height:38px;">
+              ${prodOpts}
+              <option value="general">المتجر بشكل عام</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="admNewRevName">اسم العميل</label>
+            <input type="text" id="admNewRevName" class="input" required placeholder="مثال: فهد العتيبي" style="min-height:38px;" />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="admNewRevStars">التقييم</label>
+            <select id="admNewRevStars" class="select" style="min-height:38px;">
+              <option value="5" selected>★★★★★ (5 نجوم)</option>
+              <option value="4">★★★★☆ (4 نجوم)</option>
+              <option value="3">★★★☆☆ (3 نجوم)</option>
+              <option value="2">★★☆☆☆ (نجمتان)</option>
+              <option value="1">★☆☆☆☆ (نجمة)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:10px;">
+          <label for="admNewRevComment">نص التقييم</label>
+          <textarea id="admNewRevComment" class="textarea" rows="2" required placeholder="اكتب تعليق العميل هنا..." style="min-height:64px;"></textarea>
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label for="admNewRevReply">رد المتجر (اختياري)</label>
+          <input type="text" id="admNewRevReply" class="input" placeholder="مثال: شكراً لك يا بطل، نتشرف بخدمتك دائماً!" style="min-height:38px;" />
+        </div>
+        <button type="submit" id="admAddReviewBtn" class="btn btn-primary btn-sm">+ نشر التقييم في المتجر</button>
+      </form>
+    </div>
+
+    <!-- قائمة التقييمات والردود والحذف -->
     <div class="panel">
       <div class="table-toolbar">
         <div>
@@ -1979,14 +2030,21 @@ function renderReviewsSection(mount) {
       </div>
 
       ${filtered.length ? filtered.map((r) => `
-        <div class="diag-item" style="align-items:flex-start;">
-          <div style="flex:1;min-width:200px;">
-            <div style="color:#f59e0b;font-size:0.86rem;">${"★".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))}</div>
-            <strong>${esc(r.productTitle)}</strong>
-            <span style="direction:ltr;display:inline-block;">(${esc(r.userEmail)}) • ${formatDate(r.createdAt)}</span>
-            <p style="font-size:0.86rem;color:var(--ink-secondary);margin-top:4px;">${esc(r.comment)}</p>
+        <div class="diag-item" style="flex-direction:column;align-items:stretch;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:200px;">
+              <div style="color:#f59e0b;font-size:0.86rem;">${"★".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))}</div>
+              <strong>${esc(r.productTitle || "المتجر")}</strong>
+              <span style="font-size:0.78rem;color:var(--ink-muted);margin-right:6px;">${esc(r.userName || (r.userEmail || "عميل").split("@")[0])} • ${formatDate(r.createdAt)}</span>
+              <p style="font-size:0.86rem;color:var(--ink-secondary);margin-top:4px;">${esc(r.comment)}</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger-soft" data-del-rev="${esc(r.id)}">حذف</button>
           </div>
-          <button type="button" class="btn btn-sm btn-danger-soft" data-del-rev="${esc(r.id)}">حذف</button>
+          <div class="adm-rev-reply-box">
+            <input type="text" class="input" data-rev-reply-input="${esc(r.id)}" value="${esc(r.adminReply || "")}" placeholder="اكتب رد المتجر على هذا التقييم..." style="min-height:36px;font-size:0.83rem;flex:1;" />
+            <button type="button" class="btn btn-sm btn-primary" data-save-rev-reply="${esc(r.id)}">${r.adminReply ? "تحديث الرد" : "إرسال الرد"}</button>
+            ${r.adminReply ? `<button type="button" class="btn btn-sm btn-ghost" style="color:var(--danger);" data-clear-rev-reply="${esc(r.id)}">مسح الرد</button>` : ""}
+          </div>
         </div>
       `).join("") : `
         <div class="empty-state" style="padding:36px 16px;"><h3>لا توجد تقييمات مطابقة</h3></div>
@@ -1994,7 +2052,74 @@ function renderReviewsSection(mount) {
     </div>
   `;
 
+  on("admAddReviewForm", "submit", async (e) => {
+    e.preventDefault();
+    const prodId = $("admNewRevProd")?.value || "general";
+    const prod = state.products.find((p) => p.id === prodId);
+    const userName = $("admNewRevName")?.value.trim() || "";
+    const rating = Number($("admNewRevStars")?.value) || 5;
+    const comment = $("admNewRevComment")?.value.trim() || "";
+    const adminReply = $("admNewRevReply")?.value.trim() || "";
+    if (!userName || !comment) return showToast("اكتب اسم العميل ونص التقييم", "error");
+    const btn = $("admAddReviewBtn");
+    btn.disabled = true;
+    try {
+      await addDoc(collection(db, "reviews"), {
+        productId: prodId,
+        productTitle: prod?.title || state.settings.storeName || DEFAULT_SETTINGS.storeName,
+        userName,
+        userEmail: "verified@amh.store",
+        rating,
+        comment,
+        adminReply,
+        adminReplyAt: adminReply ? Date.now() : 0,
+        addedByAdmin: true,
+        createdAt: Date.now()
+      });
+      logAudit(`إضافة تقييم من الإدارة لـ: ${prod?.title || "المتجر"}`);
+      showToast("تم نشر التقييم بنجاح", "success");
+      $("admAddReviewForm")?.reset();
+    } catch {
+      showToast("تعذر إضافة التقييم", "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   on("admRevFilter", "change", (e) => { adm.revStarFilter = e.target.value; renderReviewsSection(mount); });
+
+  mount.querySelectorAll("[data-save-rev-reply]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-save-rev-reply");
+      const inp = mount.querySelector(`[data-rev-reply-input="${CSS.escape(id)}"]`);
+      const reply = inp?.value.trim() || "";
+      if (!reply) return showToast("اكتب نص الرد أولاً", "error");
+      btn.disabled = true;
+      try {
+        await updateDoc(doc(db, "reviews", id), { adminReply: reply, adminReplyAt: Date.now() });
+        logAudit("الرد على تقييم عميل");
+        showToast("تم حفظ رد المتجر بنجاح", "success");
+      } catch {
+        showToast("تعذر حفظ الرد", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  mount.querySelectorAll("[data-clear-rev-reply]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-clear-rev-reply");
+      try {
+        await updateDoc(doc(db, "reviews", id), { adminReply: "", adminReplyAt: 0 });
+        logAudit("مسح رد المتجر على تقييم");
+        showToast("تم مسح الرد");
+      } catch {
+        showToast("تعذر مسح الرد", "error");
+      }
+    });
+  });
+
   mount.querySelectorAll("[data-del-rev]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const ok = await confirmDialog({ title: "حذف التقييم", message: "سيُحذف هذا التقييم نهائياً.", okLabel: "حذف" });
@@ -2104,6 +2229,16 @@ function renderSettingsSection(mount) {
           <label class="switch-row">
             <span class="switch-text"><strong>إظهار شارة عدد مرات الشراء (التوثيق الاجتماعي)</strong><small>تشغيل أو إطفاء شارة «تم التسليم لـ X عميل» على جميع بطاقات المنتجات</small></span>
             <span class="switch"><input type="checkbox" id="setShowSalesProof" ${s.showSalesProof !== false ? "checked" : ""} /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="switch-row">
+            <span class="switch-text"><strong>شريط «الأكثر طلباً الآن» الحي أسفل الهيدر</strong><small>يعرض أحدث الطلبات المكتملة بهدوء لرفع الثقة والمبيعات</small></span>
+            <span class="switch"><input type="checkbox" id="setLiveTickerEnabled" ${s.liveTickerEnabled !== false ? "checked" : ""} /><span class="switch-track"></span></span>
+          </label>
+
+          <label class="switch-row">
+            <span class="switch-text"><strong>مؤشر التوفر الذكي للأكواد في صفحة المنتج</strong><small>يعرض عدد أكواد التفعيل الجاهزة للتسليم الفوري (مثال: متبقي 3 أكواد)</small></span>
+            <span class="switch"><input type="checkbox" id="setShowKeyStockBadge" ${s.showKeyStockBadge !== false ? "checked" : ""} /><span class="switch-track"></span></span>
           </label>
 
           <label class="switch-row">
@@ -2248,13 +2383,27 @@ function renderSettingsSection(mount) {
 
     <!-- تشخيص صحة المتجر -->
     <div class="panel">
+      ${(() => {
+        const staleOrders = state.orders.filter((o) => o.status === "قيد المراجعة" && o.createdAt && (Date.now() - Number(o.createdAt)) > 24 * 60 * 60 * 1000);
+        const totalIssues = issues.length + staleOrders.length;
+        return `
       <div class="panel-head">
         <div>
           <h2>فاحص صحة المتجر</h2>
-          <p>يكتشف تلقائياً أي نقص في صور المنتجات أو روابط الدفع والتسليم</p>
+          <p>يكتشف تلقائياً نقص صور المنتجات، روابط الدفع والتسليم، والطلبات المعلقة لأكثر من 24 ساعة</p>
         </div>
-        <span class="badge ${issues.length ? "badge-warning" : "badge-success"}">${issues.length ? `${issues.length} ملاحظات` : "ممتاز"}</span>
+        <span class="badge ${totalIssues ? "badge-warning" : "badge-success"}">${totalIssues ? `${totalIssues} ملاحظات` : "ممتاز"}</span>
       </div>
+      ${staleOrders.length ? `
+        <div class="diag-item" style="border-color:rgba(220,38,38,0.35);background:var(--danger-soft);">
+          <div>
+            <strong style="color:var(--danger);">⏰ يوجد ${staleOrders.length} طلب معلّق لأكثر من 24 ساعة</strong>
+            <span>يُفضل مراجعتها وتسليمها فوراً للحفاظ على ثقة العملاء</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-danger" id="admGoPendingOrdersBtn">مراجعة الطلبات</button>
+        </div>
+      ` : ""}`;
+      })()}
       ${issues.length ? issues.map(({ product, reasons }) => `
         <div class="diag-item">
           <div>
@@ -2386,6 +2535,8 @@ function renderSettingsSection(mount) {
         announcementEnabled: Boolean($("setAnnEnabled")?.checked),
         announcementText: $("setAnnText")?.value.trim() || "",
         showSalesProof: Boolean($("setShowSalesProof")?.checked),
+        liveTickerEnabled: Boolean($("setLiveTickerEnabled")?.checked),
+        showKeyStockBadge: Boolean($("setShowKeyStockBadge")?.checked),
         maintenance: Boolean($("setMaint")?.checked)
       };
       await setDoc(doc(db, "settings", "store"), payload, { merge: true });
@@ -2520,6 +2671,10 @@ function renderSettingsSection(mount) {
     }
   });
 
+  on("admGoPendingOrdersBtn", "click", () => {
+    adm.ordStatusFilter = "قيد المراجعة";
+    navigateAdmin("orders");
+  });
   mount.querySelectorAll("[data-fix-prod]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const p = state.products.find((x) => x.id === btn.getAttribute("data-fix-prod"));

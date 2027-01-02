@@ -26,7 +26,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=37";
+} from "./firebase-config.js?v=38";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -44,6 +44,8 @@ export const DEFAULT_SETTINGS = {
   heroSubtitle: "منتجات رقمية مصممة بعناية لتعمل مباشرة على الجوال والآيباد — بدون تعقيد أو خطوات زائدة.",
   maintenance: false,
   showSalesProof: true,
+  liveTickerEnabled: true,
+  showKeyStockBadge: true,
   coupons: [],
   cartRewardEnabled: true,
   cartRewardThreshold: 50,
@@ -421,7 +423,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=37")
+    adminInitPromise = import("./admin.js?v=38")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -521,6 +523,7 @@ export function renderSettingsToStore() {
   renderFaqs();
   if (state.productsLoaded) renderStore();
   renderCart();
+  renderLiveTicker();
   if (state.activeProductId) {
     const chipsBox = document.querySelector("#ppGiftPanel .pp-gift-chips");
     const presets = getGiftPresets();
@@ -605,6 +608,65 @@ export function getProductSalesCount(p) {
   ).length;
   const boost = Math.max(0, Number(p.salesCountBoost) || 0);
   return realCount + boost;
+}
+
+export function getAvailableKeysCount(p) {
+  if (!p || !Array.isArray(p.licenseKeys)) return 0;
+  return p.licenseKeys.filter((k) => k && !k.used && String(k.code || "").trim()).length;
+}
+
+function formatRelativeTimeAr(ts) {
+  const diffSec = Math.max(1, Math.floor((Date.now() - (Number(ts) || Date.now())) / 1000));
+  if (diffSec < 60) return "الآن";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return mins === 1 ? "منذ دقيقة" : mins === 2 ? "منذ دقيقتين" : `منذ ${mins} دقيقة`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs === 1 ? "منذ ساعة" : hrs === 2 ? "منذ ساعتين" : `منذ ${hrs} ساعات`;
+  const days = Math.floor(hrs / 24);
+  return days === 1 ? "منذ يوم" : days === 2 ? "منذ يومين" : `منذ ${days} أيام`;
+}
+
+let liveTickerTimer = null;
+let liveTickerIdx = 0;
+
+export function renderLiveTicker() {
+  const bar = $("liveTickerBar");
+  const textEl = $("liveTickerText");
+  if (!bar || !textEl) return;
+
+  if (liveTickerTimer) {
+    clearInterval(liveTickerTimer);
+    liveTickerTimer = null;
+  }
+
+  const enabled = state.settings.liveTickerEnabled !== false;
+  const recentCompleted = state.orders
+    .filter((o) => o.status === "مكتمل" && o.productName)
+    .slice(0, 8);
+
+  if (!enabled || !recentCompleted.length) {
+    bar.classList.add("hidden");
+    return;
+  }
+
+  const showItem = () => {
+    const ord = recentCompleted[liveTickerIdx % recentCompleted.length];
+    const buyerRaw = String(ord.customerName || (ord.userEmail || "").split("@")[0] || "عميل").trim();
+    const buyerFirst = buyerRaw.split(/\s+/)[0] || "عميل";
+    const timeLabel = formatRelativeTimeAr(ord.completedAt || ord.createdAt);
+    textEl.classList.add("is-fading");
+    setTimeout(() => {
+      textEl.innerHTML = `🔥 <strong>${esc(buyerFirst)}</strong> استلم <strong>${esc(ord.productName)}</strong> • <span>${esc(timeLabel)}</span>`;
+      textEl.classList.remove("is-fading");
+    }, 180);
+    liveTickerIdx = (liveTickerIdx + 1) % recentCompleted.length;
+  };
+
+  bar.classList.remove("hidden");
+  showItem();
+  if (recentCompleted.length > 1) {
+    liveTickerTimer = setInterval(showItem, 5200);
+  }
 }
 
 function getVisibleSortedProducts() {
@@ -1105,6 +1167,19 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
           </div>
         ` : ""}
 
+        ${(() => {
+          if (state.settings.showKeyStockBadge === false) return "";
+          const availKeys = getAvailableKeysCount(p);
+          if (availKeys <= 0) return "";
+          const isLow = availKeys <= 5;
+          return `
+            <div class="key-stock-badge ${isLow ? "is-low" : ""}">
+              <span class="pulse-dot"></span>
+              <span>${isLow ? `⚡ تسليم فوري — متبقي <strong>${availKeys}</strong> ${availKeys === 1 ? "كود فقط" : availKeys === 2 ? "كودين فقط" : "أكواد فقط"}` : `⚡ تسليم فوري متاح — <strong>${availKeys}</strong> كود جاهز`}</span>
+            </div>
+          `;
+        })()}
+
         <p class="pp-desc">${esc(p.fullDescription || p.description || "")}</p>
 
         ${bundleProducts.length ? `
@@ -1289,6 +1364,12 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
               <article class="review-card">
                 <div class="review-stars" aria-label="${stars} من 5">${"★".repeat(stars)}${"☆".repeat(5 - stars)}</div>
                 <p class="review-text">${esc(r.comment)}</p>
+                ${r.adminReply ? `
+                  <div class="review-admin-reply">
+                    <div class="review-admin-reply-head">✓ رد ${esc(state.settings.storeName || "متجر AMH")}</div>
+                    <p>${esc(r.adminReply)}</p>
+                  </div>
+                ` : ""}
                 <div class="review-meta">
                   <strong>${esc(author)}</strong>
                   <span>${formatDate(r.createdAt)}</span>
@@ -1524,6 +1605,12 @@ export function renderReviews() {
       <article class="review-card">
         <div class="review-stars" aria-label="${stars} من 5">${"★".repeat(stars)}${"☆".repeat(5 - stars)}</div>
         <p class="review-text">${esc(r.comment)}</p>
+        ${r.adminReply ? `
+          <div class="review-admin-reply">
+            <div class="review-admin-reply-head">✓ رد ${esc(state.settings.storeName || "متجر AMH")}</div>
+            <p>${esc(r.adminReply)}</p>
+          </div>
+        ` : ""}
         <div class="review-meta">
           <strong>${esc(r.productTitle || "منتج رقمي")}</strong>
           <span>${esc((r.userEmail || "عميل").split("@")[0])}</span>
@@ -2316,6 +2403,29 @@ export function renderMyOrders() {
           </div>
           ${statusBadgeHtml(o.status)}
         </div>
+
+        ${o.status === "ملغي" ? `
+          <div class="order-tracker is-cancelled">
+            <span>✕ تم إلغاء هذا الطلب — تواصل معنا عبر تيليجرام إذا كان لديك أي استفسار</span>
+          </div>
+        ` : `
+          <div class="order-tracker" aria-label="مراحل الطلب">
+            <div class="ot-step is-done">
+              <span class="ot-dot">✓</span>
+              <small>استلام الإيصال</small>
+            </div>
+            <div class="ot-line ${o.status === "مكتمل" ? "is-done" : "is-active"}"></div>
+            <div class="ot-step ${o.status === "مكتمل" ? "is-done" : "is-active"}">
+              <span class="ot-dot">${o.status === "مكتمل" ? "✓" : "2"}</span>
+              <small>جاري التجهيز</small>
+            </div>
+            <div class="ot-line ${o.status === "مكتمل" ? "is-done" : ""}"></div>
+            <div class="ot-step ${o.status === "مكتمل" ? "is-done" : ""}">
+              <span class="ot-dot">${o.status === "مكتمل" ? "✓" : "3"}</span>
+              <small>تم التسليم</small>
+            </div>
+          </div>
+        `}
 
         ${o.status === "مكتمل" && isKey && keyVal ? `
           <div class="license-box">
@@ -3314,6 +3424,7 @@ function bindAuthAndFirestore() {
     state.firestoreStatus.orders = "ok";
     state.orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderMyOrders();
+    renderLiveTicker();
     if (state.productsLoaded) renderStore();
     emitAdminUpdate("orders");
   }, (err) => {

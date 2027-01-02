@@ -3555,3 +3555,163 @@ html, body {
     justify-content: flex-end;
   }
 }
+
+
+/* =====================================================================
+   V38: Live Ticker, Key Stock Badge, Review Replies & Order Tracker
+   ===================================================================== */
+.live-ticker-bar {
+  background: linear-gradient(90deg, rgba(45, 30, 95, 0.96), rgba(30, 41, 59, 0.96));
+  color: #fffdf9;
+  border-bottom: 1px solid rgba(255, 209, 102, 0.25);
+  padding: 7px 0;
+  font-size: 0.79rem;
+}
+.live-ticker-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.live-ticker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  flex-shrink: 0;
+  animation: amhPulse 1.6s infinite;
+}
+.live-ticker-text {
+  transition: opacity 0.18s ease;
+}
+.live-ticker-text.is-fading {
+  opacity: 0;
+}
+.live-ticker-text strong {
+  color: #ffd166;
+}
+.live-ticker-text span {
+  opacity: 0.78;
+}
+
+.key-stock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid rgba(5, 150, 105, 0.28);
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  width: fit-content;
+}
+.key-stock-badge.is-low {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: rgba(217, 119, 6, 0.34);
+}
+
+.review-admin-reply {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border-right: 3px solid #ff6b4a;
+  font-size: 0.82rem;
+}
+.review-admin-reply-head {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #2d1e5f;
+  margin-bottom: 3px;
+}
+[data-theme="dark"] .review-admin-reply-head {
+  color: #ffd166;
+}
+.review-admin-reply p {
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+.adm-rev-reply-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.order-tracker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+.order-tracker.is-cancelled {
+  justify-content: center;
+  background: var(--danger-soft);
+  border-color: rgba(220, 38, 38, 0.25);
+  color: var(--danger);
+  font-size: 0.79rem;
+  font-weight: 600;
+}
+.ot-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 68px;
+  text-align: center;
+}
+.ot-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.ot-step small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.ot-step.is-done .ot-dot {
+  background: var(--success);
+  color: #ffffff;
+}
+.ot-step.is-done small {
+  color: var(--success);
+}
+.ot-step.is-active .ot-dot {
+  background: var(--warning);
+  color: #ffffff;
+}
+.ot-step.is-active small {
+  color: var(--warning);
+}
+.ot-line {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border);
+  margin-bottom: 16px;
+}
+.ot-line.is-done {
+  background: var(--success);
+}
+.ot-line.is-active {
+  background: linear-gradient(90deg, var(--warning), var(--success));
+}
