@@ -2501,3 +2501,194 @@ button, input, select, textarea { font-family: inherit; }
     gap: 10px;
   }
 }
+
+
+/* =====================================================================
+   V27: Full Mobile Responsiveness Fix (All Devices) + Dynamic Trust Strip
+   ===================================================================== */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.trust-strip {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.trust-item {
+  min-width: 0;
+}
+.trust-item > div:last-child {
+  min-width: 0;
+}
+.trust-item strong,
+.trust-item span {
+  overflow-wrap: break-word;
+}
+
+/* منع أي تمدد أفقي في البطاقات وصفحة المنتج */
+.product-card,
+.pp-card,
+.pp-reviews-panel,
+.order-card,
+.panel,
+.modal {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trust-edit-row {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  margin-bottom: 10px;
+}
+
+@media (max-width: 680px) {
+  .container {
+    padding: 0 12px;
+  }
+
+  /* ضبط الهيدر والأزرار على شاشات الجوال الضيقة (360px - 430px) */
+  .header-inner {
+    height: 58px;
+    gap: 6px;
+  }
+  .brand {
+    gap: 7px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 0.74rem;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .brand-name strong {
+    font-size: 0.88rem;
+    white-space: nowrap;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .header-actions .btn {
+    min-height: 34px;
+    padding: 0 8px;
+    font-size: 0.76rem;
+    gap: 4px;
+    border-radius: 8px;
+  }
+  .header-actions .btn-icon,
+  #myOrdersBtn,
+  #wishlistBtn {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  #wishlistBtn {
+    position: relative;
+  }
+  #wishlistBtn .cart-count {
+    position: absolute;
+    top: -4px;
+    left: -4px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 0.62rem;
+    padding: 0 3px;
+  }
+  #cartBtn {
+    padding: 0 8px;
+  }
+  #adminBtn span {
+    display: none;
+  }
+  #adminBtn {
+    width: 34px;
+    padding: 0;
+  }
+
+  /* ضبط شريط البحث والترتيب */
+  .toolbar-search-group {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .toolbar-search-group .select {
+    width: 100%;
+  }
+
+  /* ضبط الشبكات لمنع أي تمدد أفقي */
+  .products-grid,
+  .reviews-grid,
+  .trust-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    padding: 28px 0 20px;
+  }
+  .hero-eyebrow {
+    font-size: 0.72rem;
+    padding: 4px 10px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hero-actions .btn {
+    width: 100%;
+  }
+
+  /* ضبط النوافذ والدرج على الجوال */
+  .backdrop {
+    padding: 10px;
+  }
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .drawer {
+    max-width: 100vw;
+  }
+
+  /* ضبط صفحة المنتج على الجوال */
+  .pp-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .pp-breadcrumb {
+    font-size: 0.76rem;
+  }
+  .pp-actions-row {
+    flex-direction: column;
+  }
+  .pp-actions-row .btn {
+    width: 100%;
+  }
+  .pp-mini-card {
+    flex: 0 0 195px;
+  }
+
+  /* ضبط بطاقات الطلبات في لوحة المطور */
+  .order-card-top {
+    flex-direction: column;
+  }
+  .table-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .table-filters .input,
+  .table-filters .select {
+    max-width: 100%;
+    width: 100%;
+  }
+}

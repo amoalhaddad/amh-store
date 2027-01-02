@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=26";
+} from "./firebase-config.js?v=27";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -30,7 +30,7 @@ import {
   sendBrandedEmail,
   notifyTelegram,
   getProductSalesCount
-} from "./store.js?v=26";
+} from "./store.js?v=27";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -51,6 +51,7 @@ const adm = {
   draftKeys: [],
   draftFaqs: [],
   draftCoupons: [],
+  draftTrustItems: [],
   auditLogs: loadJson("amh_admin_audit", []),
   soundEnabled: loadJson("amh_admin_sound", true),
   seenPendingIds: new Set(),
@@ -1817,6 +1818,9 @@ function renderSettingsSection(mount) {
   adm.draftCoupons = Array.isArray(s.coupons)
     ? s.coupons.map((c) => ({ code: String(c.code || "").toUpperCase(), type: c.type === "fixed" ? "fixed" : "percent", value: Number(c.value) || 0, active: c.active !== false }))
     : [];
+  adm.draftTrustItems = Array.isArray(s.trustItems)
+    ? s.trustItems.map((t) => ({ icon: t.icon || "shield", title: t.title || "", subtitle: t.subtitle || "" }))
+    : DEFAULT_SETTINGS.trustItems.map((t) => ({ ...t }));
 
   const issues = computeProductIssues();
   const payloadKb = Math.round(JSON.stringify(state.products).length / 1024);
@@ -1885,6 +1889,23 @@ function renderSettingsSection(mount) {
 
         <button type="submit" id="saveCmsBtn" class="btn btn-primary">حفظ إعدادات المتجر</button>
       </form>
+    </div>
+
+    <!-- إدارة شريط الثقة والمزايا (Trust Strip) -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>شريط الثقة والمزايا أعلى الصفحة</h2>
+          <p>تحكم بإظهار أو إخفاء الشريط، وعدّل النصوص أو أضف واحذف أي ميزة</p>
+        </div>
+        <button type="button" class="btn btn-sm" id="addTrustRowBtn">+ إضافة ميزة</button>
+      </div>
+      <label class="switch-row" style="margin-bottom:12px;">
+        <span class="switch-text"><strong>إظهار شريط الثقة في الصفحة الرئيسية</strong><small>عند الإطفاء يختفي الشريط بالكامل عن الزوار</small></span>
+        <span class="switch"><input type="checkbox" id="setTrustStripEnabled" ${s.trustStripEnabled !== false ? "checked" : ""} /><span class="switch-track"></span></span>
+      </label>
+      <div id="trustEditorWrap"></div>
+      <button type="button" class="btn btn-primary btn-sm" id="saveTrustStripBtn">حفظ شريط الثقة</button>
     </div>
 
     <!-- إدارة كوبونات الخصم (Promo Codes) -->
@@ -2039,6 +2060,25 @@ function renderSettingsSection(mount) {
     }
   });
 
+  renderTrustEditor();
+  on("addTrustRowBtn", "click", () => {
+    adm.draftTrustItems.push({ icon: "shield", title: "", subtitle: "" });
+    renderTrustEditor();
+  });
+  on("saveTrustStripBtn", "click", async () => {
+    const enabled = Boolean($("setTrustStripEnabled")?.checked);
+    const clean = adm.draftTrustItems
+      .map((t) => ({ icon: t.icon || "shield", title: t.title.trim(), subtitle: t.subtitle.trim() }))
+      .filter((t) => t.title || t.subtitle);
+    try {
+      await setDoc(doc(db, "settings", "store"), { trustStripEnabled: enabled, trustItems: clean }, { merge: true });
+      logAudit(`تحديث شريط الثقة (${enabled ? `${clean.length} عناصر` : "مخفي"})`);
+      showToast("تم حفظ إعدادات شريط الثقة", "success");
+    } catch {
+      showToast("تعذر حفظ شريط الثقة", "error");
+    }
+  });
+
   renderCouponsEditor();
   on("addCouponBtn", "click", async () => {
     const code = ($("newCouponCode")?.value || "").trim().toUpperCase().replace(/\s+/g, "");
@@ -2092,6 +2132,50 @@ function renderSettingsSection(mount) {
     adm.auditLogs = [];
     saveJson("amh_admin_audit", []);
     renderSettingsSection(mount);
+  });
+}
+
+function renderTrustEditor() {
+  const wrap = $("trustEditorWrap");
+  if (!wrap) return;
+  if (!adm.draftTrustItems.length) {
+    wrap.innerHTML = `<p style="font-size:0.82rem;color:var(--ink-muted);margin-bottom:10px;">لا توجد عناصر في شريط الثقة — اضغط «+ إضافة ميزة» لإضافة عنصر جديد.</p>`;
+    return;
+  }
+  const iconOpts = [
+    { v: "shield", l: "درع أمان" },
+    { v: "bolt", l: "سرعة فورية" },
+    { v: "chat", l: "دعم وتواصل" },
+    { v: "star", l: "جودة وتقييم" },
+    { v: "lock", l: "تشفير وقفل" },
+    { v: "gift", l: "هدية وميزة" }
+  ];
+  wrap.innerHTML = adm.draftTrustItems.map((t, i) => `
+    <div class="trust-edit-row">
+      <div class="form-grid-3" style="margin-bottom:8px;">
+        <select class="select" data-trust-icon="${i}" style="min-height:36px;font-size:0.82rem;">
+          ${iconOpts.map((o) => `<option value="${o.v}" ${t.icon === o.v ? "selected" : ""}>${o.l}</option>`).join("")}
+        </select>
+        <input type="text" class="input" data-trust-title="${i}" placeholder="العنوان (مثال: دفع آمن ومعتمد)" value="${esc(t.title)}" style="min-height:36px;font-size:0.84rem;" />
+        <div style="display:flex;gap:6px;">
+          <input type="text" class="input" data-trust-sub="${i}" placeholder="الوصف القصير" value="${esc(t.subtitle)}" style="min-height:36px;font-size:0.84rem;" />
+          <button type="button" class="btn btn-sm btn-danger-soft" data-trust-del="${i}">حذف</button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+
+  wrap.querySelectorAll("[data-trust-icon]").forEach((sel) => {
+    sel.addEventListener("change", () => { adm.draftTrustItems[Number(sel.getAttribute("data-trust-icon"))].icon = sel.value; });
+  });
+  wrap.querySelectorAll("[data-trust-title]").forEach((inp) => {
+    inp.addEventListener("input", () => { adm.draftTrustItems[Number(inp.getAttribute("data-trust-title"))].title = inp.value; });
+  });
+  wrap.querySelectorAll("[data-trust-sub]").forEach((inp) => {
+    inp.addEventListener("input", () => { adm.draftTrustItems[Number(inp.getAttribute("data-trust-sub"))].subtitle = inp.value; });
+  });
+  wrap.querySelectorAll("[data-trust-del]").forEach((btn) => {
+    btn.addEventListener("click", () => { adm.draftTrustItems.splice(Number(btn.getAttribute("data-trust-del")), 1); renderTrustEditor(); });
   });
 }
 

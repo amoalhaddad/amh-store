@@ -22,7 +22,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=26";
+} from "./firebase-config.js?v=27";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -40,6 +40,12 @@ export const DEFAULT_SETTINGS = {
   maintenance: false,
   showSalesProof: true,
   coupons: [],
+  trustStripEnabled: true,
+  trustItems: [
+    { icon: "shield", title: "دفع آمن ومعتمد", subtitle: "عبر بوابة Paylink بإيصال رسمي" },
+    { icon: "bolt", title: "وصول رقمي سريع", subtitle: "روابطك محفوظة في مكتبة طلباتك" },
+    { icon: "chat", title: "دعم مباشر وسريع", subtitle: "عبر تيليجرام @A_mh2" }
+  ],
   faqs: [
     {
       q: "هل الدفع آمن؟",
@@ -392,7 +398,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=26")
+    adminInitPromise = import("./admin.js?v=27")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -472,9 +478,43 @@ export function renderSettingsToStore() {
   // الصيانة (تتجاوزها حسابات الإدارة)
   $("maintOverlay")?.classList.toggle("hidden", !s.maintenance || isAdminUser());
 
-  // الأسئلة الشائعة الديناميكية
+  // شريط الثقة والأسئلة الشائعة الديناميكية
+  renderTrustStrip();
   renderFaqs();
   if (state.productsLoaded) renderStore();
+}
+
+const TRUST_ICONS = {
+  shield: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  bolt: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  chat: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  star: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  lock: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  gift: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>`
+};
+
+function renderTrustStrip() {
+  const el = $("trustStrip");
+  if (!el) return;
+  const enabled = state.settings.trustStripEnabled !== false;
+  const items = Array.isArray(state.settings.trustItems)
+    ? state.settings.trustItems
+    : DEFAULT_SETTINGS.trustItems;
+
+  if (!enabled || !items.length) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.remove("hidden");
+  el.innerHTML = items.map((item) => `
+    <div class="trust-item">
+      <div class="trust-icon">${TRUST_ICONS[item.icon] || TRUST_ICONS.shield}</div>
+      <div>
+        <strong>${esc(item.title || "")}</strong>
+        <span>${esc(item.subtitle || "")}</span>
+      </div>
+    </div>
+  `).join("");
 }
 
 function renderFaqs() {
