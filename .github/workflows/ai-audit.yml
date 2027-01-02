@@ -27,24 +27,59 @@ jobs:
         run: |
           node -e '
           const fs = require("fs");
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+          async function fetchGemini(prompt) {
+            const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + process.env.GEMINI_API_KEY;
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+              });
+              const data = await res.json();
+              const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (text) return text;
+              if (data?.error?.code === 503 && attempt < 3) {
+                await sleep(5000 * attempt);
+                continue;
+              }
+              throw new Error("Gemini Error: " + JSON.stringify(data));
+            }
+          }
+
           async function run() {
             const files = ["index.html", "store.js", "admin.js"];
             let codeSnapshot = "";
             for (const f of files) {
               if (fs.existsSync(f)) {
-                codeSnapshot += "\n--- " + f + " ---\n" + fs.readFileSync(f, "utf8").slice(0, 12000) + "\n";
+                const raw = fs.readFileSync(f, "utf8");
+                const chunk = raw.length > 14000
+                  ? raw.slice(0, 7000) + "\n/* ... */\n" + raw.slice(-7000)
+                  : raw;
+                codeSnapshot += "\n--- " + f + " ---\n" + chunk + "\n";
               }
             }
-            const prompt = "أنت خبير تطوير متاجر رقمية ومصمم UI/UX. افحص كود متجر AMH التالي واقترح أهم 3 تحسينات عملية فقط لرفع الثقة وسرعة الشراء وتطوير لوحة المطور. اكتب بالعربية وبأسلوب مختصر ومباشر، وممنوع اقتراح عجلات حظ أو نوافذ مزعجة. لكل اقتراح اذكر الفكرة والفائدة والملف الذي سيتعدل.\n\nالكود:\n" + codeSnapshot;
-            const gemRes = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + process.env.GEMINI_API_KEY, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-            });
-            const gemData = await gemRes.json();
-            const report = gemData?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!report) throw new Error("Gemini Error: " + JSON.stringify(gemData));
-            const msg = ("🤖 تقرير التطوير لمتجر AMH:\n\n" + report).slice(0, 3900);
+
+            const existingFeatures = [
+              "زر شراء سريع بـ Apple Pay / مدى على كل بطاقة منتج وفي صفحة المنتج",
+              "شارة أمان SSL / Paylink في البطاقات والسلة وصفحة المنتج",
+              "شارة تم التسليم لـ X عميل مع تحكم تشغيل/إطفاء وعدد مبدئي من لوحة المطور",
+              "صفحة منتج مستقلة وكاملة مع التقييمات والتعليقات وشريط منتجات مشابهة وشاهدتها مؤخرا",
+              "شريط خطوات الاستلام الثلاث في صفحة المنتج وزر استفسار مباشر عبر تيليجرام",
+              "قائمة المفضلة (Wishlist) المحفوظة محليا",
+              "نظام كوبونات وأكواد الخصم في السلة وإدارتها من لوحة المطور",
+              "تعبئة تلقائية سريعة لبيانات العميل في نموذج الإيصال",
+              "قائمة جانبية متجاوبة للجوال وشريط ثقة قابل للتعديل بالكامل من لوحة المطور",
+              "تسليم فوري بنقرة واحدة (بريد + تيليجرام + سحب كود) وفلتر الطلبات غير المكتملة وعمر الطلب ونبض تنبيه في لوحة المطور"
+            ].join(" - ");
+
+            const prompt = "أنت خبير تطوير متاجر رقمية ومصمم UI/UX. افحص كود متجر AMH التالي واقترح أهم 3 تحسينات عملية وجديدة تماما لرفع المبيعات وتجربة المستخدم أو تطوير لوحة المطور.\n" +
+              "ممنوع تماما اقتراح عجلات حظ أو نوافذ مزعجة، وممنوع تماما تكرار أي ميزة من المميزات المنفذة فعليا التالية:\n" + existingFeatures + "\n" +
+              "اكتب بالعربية بأسلوب مختصر ومباشر، واذكر لكل اقتراح: الفكرة، الفائدة، والملف الذي سيتعدل.\n\nالكود:\n" + codeSnapshot;
+
+            const report = await fetchGemini(prompt);
+            const msg = ("🤖 تقرير التطوير الذكي لمتجر AMH:\n\n" + report).slice(0, 3900);
             const tgRes = await fetch("https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
