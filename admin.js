@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=42";
+} from "./firebase-config.js?v=43";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -33,7 +33,7 @@ import {
   openGiftCardModal,
   applyStoreAppearance,
   explainSaveError
-} from "./store.js?v=42";
+} from "./store.js?v=43";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -657,6 +657,21 @@ function renderProductsList(mount) {
           </div>
         </div>
       ` : ""}
+
+      ${(() => {
+        const lowStock = state.products.filter((p) => {
+          const total = Array.isArray(p.licenseKeys) ? p.licenseKeys.length : 0;
+          if (!total) return false;
+          const free = p.licenseKeys.filter((k) => !k.used).length;
+          return free < 3;
+        });
+        if (!lowStock.length) return "";
+        return `
+          <div class="low-stock-alert-bar">
+            <span>⚠️ تنبيه مخزون الأكواد: يوجد ${lowStock.length} منتج(ات) أقل من 3 أكواد تفعيل متاحة (${lowStock.map((x) => esc(x.title)).slice(0, 3).join("، ")})</span>
+          </div>
+        `;
+      })()}
 
       <div class="prod-list">
         ${filtered.length ? filtered.map((p) => {
@@ -1627,6 +1642,12 @@ function renderOrdersSection(mount) {
                     <span style="direction:ltr;">${esc(o.userEmail)}</span>
                     <button type="button" class="btn-link" data-copy-txt="${esc(o.userEmail)}">نسخ</button>
                     <span>• إيصال: <strong>${esc(o.receipt || "—")}</strong></span>
+                    ${(() => {
+                      const rec = String(o.receipt || "").trim().toLowerCase();
+                      if (!rec || rec === "—") return "";
+                      const dupCount = state.orders.filter((x) => String(x.receipt || "").trim().toLowerCase() === rec).length;
+                      return dupCount > 1 ? `<span class="dup-receipt-badge">⚠️ مكرر (${dupCount}×)</span>` : "";
+                    })()}
                     <button type="button" class="btn-link" data-copy-txt="${esc(o.receipt || "")}">نسخ</button>
                     <span>• ${formatDate(o.createdAt)}</span>
                     ${(() => {

@@ -27,7 +27,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=42";
+} from "./firebase-config.js?v=43";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -460,7 +460,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=42")
+    adminInitPromise = import("./admin.js?v=43")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -3855,6 +3855,7 @@ function init() {
   updateWishlistUI();
   initPwa();
   try { bindGlobalEvents(); } catch (err) { console.error("bindGlobalEvents error:", err); }
+  try { bindSmartQuiz(); } catch {}
   try { bindAuthAndFirestore(); } catch (err) { console.error("bindAuthAndFirestore error:", err); }
   try { captureReferralSource(); } catch {}
   try { checkIncomingGiftLink(); } catch (err) { console.error("checkIncomingGiftLink error:", err); }
@@ -3864,4 +3865,39 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", init);
 } else {
   init();
+}
+
+/* =====================================================================
+   V43: مساعد الاختيار السريع للمنتجات
+   ===================================================================== */
+let activeQuizGoal = "";
+function applyQuizGoal(goal) {
+  activeQuizGoal = activeQuizGoal === goal ? "" : goal;
+  document.querySelectorAll(".quiz-pill").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-quiz-goal") === activeQuizGoal);
+  });
+  const resetBtn = $("smartQuizResetBtn");
+  if (resetBtn) resetBtn.classList.toggle("hidden", !activeQuizGoal);
+
+  if (!activeQuizGoal) {
+    state.searchQuery = "";
+    if ($("searchInput")) $("searchInput").value = "";
+    renderStore();
+    return;
+  }
+  if (activeQuizGoal === "study") {
+    state.searchQuery = "ملخص";
+  } else if (activeQuizGoal === "games") {
+    state.searchQuery = "لعب";
+  } else if (activeQuizGoal === "bundle") {
+    state.searchQuery = "باقة";
+  }
+  if ($("searchInput")) $("searchInput").value = state.searchQuery;
+  renderStore();
+}
+function bindSmartQuiz() {
+  document.querySelectorAll(".quiz-pill").forEach((btn) => {
+    btn.addEventListener("click", () => applyQuizGoal(btn.getAttribute("data-quiz-goal")));
+  });
+  on("smartQuizResetBtn", "click", () => applyQuizGoal(""));
 }

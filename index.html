@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=42" />
+  <link rel="stylesheet" href="styles.css?v=43" />
 </head>
 <body>
 
@@ -183,6 +183,19 @@
           <div class="catalog-title">
             <h2>المنتجات المتاحة</h2>
             <p id="catalogCountText">استعرض أحدث الإضافات والباقات</p>
+          </div>
+        </div>
+
+        <!-- دليل اختيار المنتج الذكي (V43) -->
+        <div id="smartQuizBar" class="smart-quiz-bar" aria-label="دليل اختيار المنتج الذكي">
+          <div class="smart-quiz-head">
+            <span><strong>مساعد الاختيار السريع:</strong> اختر هدفك وجهازك لنرشّح لك الأنسب فوراً</span>
+            <button type="button" id="smartQuizResetBtn" class="btn-link hidden" style="font-size:0.78rem;">إعادة ضبط</button>
+          </div>
+          <div class="smart-quiz-pills">
+            <button type="button" class="quiz-pill" data-quiz-goal="study">ملخصات ودراسة</button>
+            <button type="button" class="quiz-pill" data-quiz-goal="games">ألعاب جماعية</button>
+            <button type="button" class="quiz-pill" data-quiz-goal="bundle">أوفر باقة</button>
           </div>
         </div>
 
@@ -961,6 +974,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=42"></script>
+  <script type="module" src="./store.js?v=43"></script>
 </body>
 </html>
