@@ -6,6 +6,7 @@ import {
   collection,
   addDoc,
   updateDoc,
+  deleteDoc,
   doc,
   setDoc,
   getDoc,
@@ -26,7 +27,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=38";
+} from "./firebase-config.js?v=39";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -423,7 +424,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=38")
+    adminInitPromise = import("./admin.js?v=39")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -1374,6 +1375,7 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
                   <strong>${esc(author)}</strong>
                   <span>${formatDate(r.createdAt)}</span>
                 </div>
+                ${renderAdminReviewControlsHtml(r)}
               </article>
             `;
           }).join("")}
@@ -1557,6 +1559,7 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
     if (b) addToCart(b);
   });
   on("ppAddReviewBtn", "click", () => openReviewModalForProduct(p.id));
+  bindAdminReviewControls(pageEl);
   on("ppClearRecentBtn", "click", () => {
     saveJson(RECENTLY_VIEWED_KEY, [p.id]);
     openProductPage(p, { pushHistory: false, keepGalleryIdx: true });
@@ -1585,6 +1588,90 @@ export function openProductModal(p) {
 /* =====================================================================
    التقييمات الحقيقية
    ===================================================================== */
+function renderAdminReviewControlsHtml(r) {
+  if (!isAdminUser()) return "";
+  return `
+    <div class="rev-admin-bar">
+      <button type="button" class="btn btn-sm" data-st-rev-reply-toggle="${esc(r.id)}">${r.adminReply ? "تعديل الرد" : "رد كإدارة"}</button>
+      <button type="button" class="btn btn-sm btn-danger-soft" data-st-rev-del="${esc(r.id)}">حذف</button>
+    </div>
+    <div class="rev-inline-reply hidden" data-st-rev-reply-box="${esc(r.id)}">
+      <input type="text" class="input" data-st-rev-reply-input="${esc(r.id)}" value="${esc(r.adminReply || "")}" placeholder="اكتب رد المتجر هنا..." style="min-height:36px;font-size:0.82rem;" />
+      <div class="rev-inline-reply-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-st-rev-reply-save="${esc(r.id)}">حفظ الرد</button>
+        ${r.adminReply ? `<button type="button" class="btn btn-sm btn-danger-soft" data-st-rev-reply-clear="${esc(r.id)}">مسح الرد</button>` : ""}
+        <button type="button" class="btn btn-sm btn-ghost" data-st-rev-reply-cancel="${esc(r.id)}">إلغاء</button>
+      </div>
+    </div>
+  `;
+}
+
+function bindAdminReviewControls(container) {
+  if (!container || !isAdminUser()) return;
+  container.querySelectorAll("[data-st-rev-reply-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-st-rev-reply-toggle");
+      const box = container.querySelector(`[data-st-rev-reply-box="${CSS.escape(id)}"]`);
+      if (!box) return;
+      const willOpen = box.classList.contains("hidden");
+      box.classList.toggle("hidden", !willOpen);
+      if (willOpen) {
+        box.querySelector(`[data-st-rev-reply-input="${CSS.escape(id)}"]`)?.focus();
+      }
+    });
+  });
+  container.querySelectorAll("[data-st-rev-reply-cancel]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-st-rev-reply-cancel");
+      container.querySelector(`[data-st-rev-reply-box="${CSS.escape(id)}"]`)?.classList.add("hidden");
+    });
+  });
+  container.querySelectorAll("[data-st-rev-reply-save]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-st-rev-reply-save");
+      const inp = container.querySelector(`[data-st-rev-reply-input="${CSS.escape(id)}"]`);
+      const reply = inp?.value.trim() || "";
+      if (!reply) return showToast("اكتب نص الرد أولاً", "error");
+      btn.disabled = true;
+      try {
+        await updateDoc(doc(db, "reviews", id), { adminReply: reply, adminReplyAt: Date.now() });
+        showToast("تم حفظ رد المتجر بنجاح", "success");
+      } catch {
+        showToast("تعذر حفظ الرد", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+  container.querySelectorAll("[data-st-rev-reply-clear]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-st-rev-reply-clear");
+      btn.disabled = true;
+      try {
+        await updateDoc(doc(db, "reviews", id), { adminReply: "", adminReplyAt: 0 });
+        showToast("تم مسح الرد");
+      } catch {
+        showToast("تعذر مسح الرد", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+  container.querySelectorAll("[data-st-rev-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-st-rev-del");
+      const ok = await confirmDialog({ title: "حذف التقييم", message: "سيُحذف هذا التقييم نهائياً من المتجر.", okLabel: "حذف" });
+      if (!ok) return;
+      try {
+        await deleteDoc(doc(db, "reviews", id));
+        showToast("تم حذف التقييم بنجاح", "success");
+      } catch {
+        showToast("تعذر حذف التقييم", "error");
+      }
+    });
+  });
+}
+
 export function renderReviews() {
   const grid = $("reviewsGrid");
   const summary = $("reviewsSummaryText");
@@ -1613,11 +1700,14 @@ export function renderReviews() {
         ` : ""}
         <div class="review-meta">
           <strong>${esc(r.productTitle || "منتج رقمي")}</strong>
-          <span>${esc((r.userEmail || "عميل").split("@")[0])}</span>
+          <span>${esc(r.userName || (r.userEmail || "عميل").split("@")[0])}</span>
         </div>
+        ${renderAdminReviewControlsHtml(r)}
       </article>
     `;
   }).join("");
+
+  bindAdminReviewControls(grid);
 }
 
 /* =====================================================================
@@ -3358,6 +3448,11 @@ function bindAuthAndFirestore() {
 
     updateAuthHeaderUI();
     renderSettingsToStore();
+    renderReviews();
+    if (state.activeProductId) {
+      const curP = state.products.find((x) => x.id === state.activeProductId && !x.hidden);
+      if (curP) openProductPage(curP, { pushHistory: false, keepGalleryIdx: true });
+    }
     renderMyOrders();
     emitAdminUpdate("auth");
   });

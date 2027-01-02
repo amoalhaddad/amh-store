@@ -3715,3 +3715,47 @@ html, body {
 .ot-line.is-active {
   background: linear-gradient(90deg, var(--warning), var(--success));
 }
+
+
+/* =====================================================================
+   V39: Full Mobile Admin Nav (All Tabs) & Inline Storefront Review Admin Controls
+   ===================================================================== */
+.admin-mobile-nav {
+  overflow-x: auto;
+  justify-content: flex-start;
+  gap: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-mobile-nav::-webkit-scrollbar {
+  display: none;
+}
+.mob-nav-btn {
+  flex: 1 0 60px;
+  min-width: 60px;
+  white-space: nowrap;
+}
+
+.rev-admin-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.rev-admin-bar .btn {
+  flex: 1;
+}
+.rev-inline-reply {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rev-inline-reply-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
