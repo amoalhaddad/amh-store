@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=31" />
+  <link rel="stylesheet" href="styles.css?v=32" />
 </head>
 <body>
 
@@ -830,6 +830,37 @@
     </div>
   </div>
 
+  <!-- نافذة بطاقة الإهداء مع QR Code (V32) -->
+  <div id="giftCardModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="بطاقة الإهداء">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🎁 بطاقة الإهداء ورمز QR</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="giftCardModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div style="border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--surface-subtle);margin-bottom:14px;">
+        <canvas id="giftCardCanvas" width="1080" height="1350" style="width:100%;height:auto;display:block;"></canvas>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" id="downloadGiftCardBtn" class="btn btn-primary btn-lg" style="width:100%;">تحميل بطاقة الهدية (PNG)</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="copyGiftLinkBtn" class="btn" style="flex:1;">نسخ رابط الهدية</button>
+          <a id="shareGiftWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success" style="flex:1;">مشاركة عبر واتساب</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة استلام الهدية التفاعلية (تفتح عند مسح QR أو فتح رابط الهدية) -->
+  <div id="giftRevealModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="هدية رقمية">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>🎁 لديك هدية رقمية!</h3>
+        <button type="button" class="btn btn-icon btn-sm btn-ghost" data-close="giftRevealModal" aria-label="إغلاق">✕</button>
+      </div>
+      <div id="giftRevealBody"></div>
+    </div>
+  </div>
+
   <!-- نافذة تكبير الصورة (Lightbox) -->
   <div id="lightboxModal" class="backdrop hidden" role="dialog" aria-modal="true" aria-label="معاينة الصورة">
     <img id="lightboxImg" class="lightbox-img" src="" alt="معاينة" />
@@ -863,6 +894,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=31"></script>
+  <script type="module" src="./store.js?v=32"></script>
 </body>
 </html>

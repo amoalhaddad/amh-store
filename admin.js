@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=31";
+} from "./firebase-config.js?v=32";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -29,8 +29,9 @@ import {
   isAdminUser,
   sendBrandedEmail,
   notifyTelegram,
-  getProductSalesCount
-} from "./store.js?v=31";
+  getProductSalesCount,
+  openGiftCardModal
+} from "./store.js?v=32";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -325,6 +326,69 @@ function renderOverview(mount) {
       </div>
     </div>
 
+    ${(() => {
+      const nowMs = Date.now();
+      const dayMs = 86400000;
+      const revLast7 = completed.filter((o) => o.createdAt && (nowMs - Number(o.createdAt)) <= 7 * dayMs).reduce((s, o) => s + estimateOrderAmount(o), 0);
+      const revPrev7 = completed.filter((o) => o.createdAt && (nowMs - Number(o.createdAt)) > 7 * dayMs && (nowMs - Number(o.createdAt)) <= 14 * dayMs).reduce((s, o) => s + estimateOrderAmount(o), 0);
+      const growthTxt = revPrev7 > 0
+        ? `${revLast7 >= revPrev7 ? "+" : ""}${Math.round(((revLast7 - revPrev7) / revPrev7) * 100)}%`
+        : (revLast7 > 0 ? "+100% جديد" : "0%");
+      const growthColor = revLast7 >= revPrev7 ? "var(--success)" : "var(--danger)";
+
+      const revByProd = new Map();
+      completed.forEach((o) => {
+        const key = o.productName || "منتج رقمي";
+        const cur = revByProd.get(key) || { title: key, rev: 0, count: 0 };
+        cur.rev += estimateOrderAmount(o);
+        cur.count += 1;
+        revByProd.set(key, cur);
+      });
+      const topRev = Array.from(revByProd.values()).sort((a, b) => b.rev - a.rev)[0] || null;
+
+      const revLast30 = completed.filter((o) => o.createdAt && (nowMs - Number(o.createdAt)) <= 30 * dayMs).reduce((s, o) => s + estimateOrderAmount(o), 0);
+      const forecastNext30 = revLast30 > 0 ? Math.round(revLast30 * 1.1) : Math.round((revLast7 / 7) * 30);
+
+      adm._latestInsights = {
+        revenue,
+        completedCount: completed.length,
+        growthTxt,
+        revLast7,
+        topRevTitle: topRev ? topRev.title : "—",
+        topRevAmount: topRev ? topRev.rev : 0,
+        forecastNext30
+      };
+
+      return `
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>📊 التحليلات الذكية وتوقّع الأرباح</h2>
+              <p>مؤشرات نمو الأداء والمنتج الأكثر ربحية وتوقّع الشهر القادم</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="ovExportPerfCardBtn">تصدير بطاقة الأداء (PNG)</button>
+          </div>
+          <div class="insights-grid">
+            <div class="insight-card">
+              <span class="insight-label">نمو المبيعات الأسبوعي</span>
+              <span class="insight-val" style="color:${growthColor};">${esc(growthTxt)}</span>
+              <span class="insight-sub">آخر 7 أيام: ${fmtPrice(revLast7)} • السابق: ${fmtPrice(revPrev7)}</span>
+            </div>
+            <div class="insight-card">
+              <span class="insight-label">المنتج الأكثر ربحية</span>
+              <span class="insight-val" style="font-size:1rem;">${topRev ? esc(topRev.title) : "لا توجد مبيعات بعد"}</span>
+              <span class="insight-sub">${topRev ? `${fmtPrice(topRev.rev)} من ${topRev.count} طلب مكتمل` : "سيظهر تلقائياً مع أول طلب مكتمل"}</span>
+            </div>
+            <div class="insight-card">
+              <span class="insight-label">توقّع أرباح الشهر القادم</span>
+              <span class="insight-val" style="color:var(--accent);">${fmtPrice(forecastNext30)}</span>
+              <span class="insight-sub">تقدير ذكي مبني على وتيرة مبيعات آخر 30 يوم</span>
+            </div>
+          </div>
+        </div>
+      `;
+    })()}
+
     <div class="quick-actions">
       <button type="button" class="qa-btn" id="qaAddProd"><span class="qa-icon">+</span>إضافة منتج جديد</button>
       <button type="button" class="qa-btn" id="qaOrders"><span class="qa-icon">🧾</span>مراجعة الطلبات (${pending.length})</button>
@@ -389,6 +453,7 @@ function renderOverview(mount) {
   `;
 
   on("ovGoHealthBtn", "click", () => navigateAdmin("settings"));
+  on("ovExportPerfCardBtn", "click", exportPerformanceReportCard);
   on("qaAddProd", "click", () => openProductEditor(null));
   on("qaOrders", "click", () => { adm.ordStatusFilter = pending.length ? "قيد المراجعة" : "الكل"; navigateAdmin("orders"); });
   on("qaCms", "click", () => navigateAdmin("settings"));
@@ -405,6 +470,72 @@ function renderOverview(mount) {
 /* =====================================================================
    2. إدارة المنتجات + العمليات الجماعية + المحرر المنقسم
    ===================================================================== */
+function exportPerformanceReportCard() {
+  const d = adm._latestInsights || { revenue: 0, completedCount: 0, growthTxt: "0%", topRevTitle: "—", topRevAmount: 0, forecastNext30: 0 };
+  const c = document.createElement("canvas");
+  c.width = 1080;
+  c.height = 1080;
+  const ctx = c.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
+  grad.addColorStop(0, "#0f172a");
+  grad.addColorStop(1, "#2d1e5f");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1080);
+
+  ctx.fillStyle = "rgba(255,255,255,0.06)";
+  roundRect(ctx, 56, 56, 968, 968, 40);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 209, 102, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "700 34px 'IBM Plex Sans Arabic', sans-serif";
+  ctx.fillText(state.settings.storeName || "متجر AMH", 540, 148);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 52px 'IBM Plex Sans Arabic', sans-serif";
+  ctx.fillText("تقرير أداء المتجر", 540, 224);
+
+  const cards = [
+    { label: "إجمالي المبيعات المكتملة", val: fmtPrice(d.revenue), accent: "#34d399" },
+    { label: "نمو المبيعات الأسبوعي", val: d.growthTxt, accent: "#ffd166" },
+    { label: "المنتج الأكثر ربحية", val: `${String(d.topRevTitle).slice(0, 26)} (${fmtPrice(d.topRevAmount)})`, accent: "#93c5fd" },
+    { label: "توقّع أرباح الشهر القادم", val: fmtPrice(d.forecastNext30), accent: "#ff6b4a" }
+  ];
+
+  cards.forEach((item, i) => {
+    const y = 285 + i * 165;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    roundRect(ctx, 110, y, 860, 138, 24);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 28px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(item.label, 540, y + 48);
+
+    ctx.fillStyle = item.accent;
+    ctx.font = "800 42px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(item.val, 540, y + 106);
+  });
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 24px 'IBM Plex Sans Arabic', sans-serif";
+  ctx.fillText(`تاريخ التقرير: ${new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium" }).format(new Date())}`, 540, 986);
+
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = "AMH-Performance-Report.png";
+  a.click();
+  logAudit("تصدير بطاقة تقرير الأداء (PNG)");
+  showToast("تم تحميل بطاقة تقرير الأداء (PNG)", "success");
+}
+
 function renderProductsList(mount) {
   const cats = ["الكل", ...new Set(state.products.map((p) => p.category).filter(Boolean))];
   const q = adm.prodSearch.toLowerCase();
@@ -631,6 +762,8 @@ function openProductEditor(p, asDuplicate = false) {
     compatibility: p.compatibility || "",
     deliveryNote: p.deliveryNote || "",
     isBundle: Boolean(p.isBundle),
+    pairedProductId: p.pairedProductId || "",
+    pairedDiscountPct: Number(p.pairedDiscountPct) || 0,
     salesCountBoost: Number(p.salesCountBoost) || 0,
     hideSalesBadge: Boolean(p.hideSalesBadge),
     pinned: Boolean(p.pinned),
@@ -639,7 +772,7 @@ function openProductEditor(p, asDuplicate = false) {
     title: "", category: "", badge: "", price: "", oldPrice: "",
     description: "", fullDescription: "", paylink: "", demoUrl: "",
     defaultDeliveryLink: "", fileFormat: "", compatibility: "الجوال والآيباد والكمبيوتر",
-    deliveryNote: "تسليم رقمي فوري", isBundle: false, salesCountBoost: 0, hideSalesBadge: false, pinned: false, hidden: false
+    deliveryNote: "تسليم رقمي فوري", isBundle: false, pairedProductId: "", pairedDiscountPct: 0, salesCountBoost: 0, hideSalesBadge: false, pinned: false, hidden: false
   };
   updateNavCounters();
   renderProductEditor($("adminSectionMount"));
@@ -778,6 +911,24 @@ function renderProductEditor(mount) {
             </label>
             <div id="edBundleWrap" class="${d.isBundle ? "" : "hidden"}">
               <div id="edBundlePicker" class="bundle-picker"></div>
+            </div>
+
+            <div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border);">
+              <strong style="display:block;font-size:0.86rem;margin-bottom:4px;">حزمة «اشترِ معاً ووفّر» في صفحة المنتج (اختياري)</strong>
+              <p style="font-size:0.77rem;color:var(--ink-muted);margin-bottom:10px;">اربط هذا المنتج بمنتج ثانٍ بخصم تلقائي عند إضافتهما معاً للسلة</p>
+              <div class="form-grid-2">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="edPairedProd">المنتج المكمّل</label>
+                  <select id="edPairedProd" class="select">
+                    <option value="">بدون ربط</option>
+                    ${state.products.filter((x) => x.id !== adm.editingId).map((x) => `<option value="${esc(x.id)}" ${d.pairedProductId === x.id ? "selected" : ""}>${esc(x.title)} (${fmtPrice(x.price)})</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="edPairedPct">نسبة خصم الحزمة (%)</label>
+                  <input type="number" id="edPairedPct" class="input" min="0" max="80" value="${esc(d.pairedDiscountPct ?? 0)}" placeholder="مثال: 20" />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1129,6 +1280,8 @@ async function saveEditorProduct(e) {
     licenseKeys: [...adm.draftKeys],
     isBundle: Boolean($("edIsBundle")?.checked),
     bundleItemIds: Boolean($("edIsBundle")?.checked) ? [...adm.draftBundleIds] : [],
+    pairedProductId: $("edPairedProd")?.value || "",
+    pairedDiscountPct: Math.min(80, Math.max(0, Number($("edPairedPct")?.value) || 0)),
     salesCountBoost: Math.max(0, Number($("edSalesBoost")?.value) || 0),
     hideSalesBadge: Boolean($("edHideSalesBadge")?.checked),
     pinned: Boolean($("edPinned")?.checked),
@@ -1410,6 +1563,7 @@ function renderOrdersSection(mount) {
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${o.status !== "مكتمل" && o.status !== "ملغي" ? `<button type="button" class="btn btn-sm btn-oneclick-fulfill" data-oneclick-ord="${esc(o.id)}">⚡ اعتماد وتسليم فوري (بريد + تيليجرام)</button>` : ""}
               <button type="button" class="btn btn-sm" data-tg-ord="${esc(o.id)}">رسالة تيليجرام</button>
+              ${(o.giftTo || o.giftEmail || o.giftMessage) ? `<button type="button" class="btn btn-sm btn-primary" data-gift-card-ord="${esc(o.id)}">🎁 بطاقة هدية + QR</button>` : ""}
               <button type="button" class="btn btn-sm" data-rec-ord="${esc(o.id)}">إيصال للطباعة</button>
               ${o.status !== "ملغي" ? `<button type="button" class="btn btn-sm btn-ghost" data-cancel-ord="${esc(o.id)}">إلغاء الطلب</button>` : ""}
               <button type="button" class="btn btn-sm btn-danger-soft" data-del-ord="${esc(o.id)}">حذف</button>
@@ -1593,6 +1747,12 @@ ${delMsg}`)
     btn.addEventListener("click", () => {
       const o = state.orders.find((x) => x.id === btn.getAttribute("data-rec-ord"));
       if (o) openReceiptModal(o);
+    });
+  });
+  mount.querySelectorAll("[data-gift-card-ord]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const o = state.orders.find((x) => x.id === btn.getAttribute("data-gift-card-ord"));
+      if (o) openGiftCardModal(o);
     });
   });
 

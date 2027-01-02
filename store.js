@@ -22,7 +22,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=31";
+} from "./firebase-config.js?v=32";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -399,7 +399,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=31")
+    adminInitPromise = import("./admin.js?v=32")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -1129,6 +1129,77 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
       </div>
     </div>
 
+    <!-- شريط حزم التوفير الذكية في صفحة المنتج (V32) -->
+    ${(() => {
+      const pairedProd = p.pairedProductId
+        ? state.products.find((x) => x.id === p.pairedProductId && !x.hidden && x.id !== p.id)
+        : null;
+      const pairPct = Math.min(80, Math.max(0, Number(p.pairedDiscountPct) || 0));
+      const containingBundle = !p.isBundle
+        ? state.products.find((b) => !b.hidden && b.isBundle && Array.isArray(b.bundleItemIds) && b.bundleItemIds.includes(p.id))
+        : null;
+
+      if (pairedProd && pairPct > 0) {
+        const p1Img = getProductGallery(p)[0] || "";
+        const p2Img = getProductGallery(pairedProd)[0] || "";
+        const rawSum = (Number(p.price) || 0) + (Number(pairedProd.price) || 0);
+        const saveAmt = Math.round((rawSum * pairPct) / 100);
+        const finalSum = Math.max(0, rawSum - saveAmt);
+        return `
+          <section class="pp-smart-bundle-box" aria-label="حزمة التوفير الذكية">
+            <div class="pp-smart-bundle-head">
+              <h3>🎁 اشترِ معاً ووفّر ${pairPct}% تلقائياً</h3>
+              <span class="badge badge-success">توفير ${fmtPrice(saveAmt)}</span>
+            </div>
+            <div class="pp-pair-row">
+              <div class="pp-pair-item">
+                ${p1Img ? `<img src="${esc(p1Img)}" alt="" />` : `<div class="pp-pair-ph">AMH</div>`}
+                <div class="pp-pair-info"><strong>${esc(p.title)}</strong><span>${fmtPrice(p.price)}</span></div>
+              </div>
+              <div class="pp-pair-plus">+</div>
+              <div class="pp-pair-item" style="cursor:pointer;" data-pp-goto="${esc(pairedProd.id)}">
+                ${p2Img ? `<img src="${esc(p2Img)}" alt="" />` : `<div class="pp-pair-ph">AMH</div>`}
+                <div class="pp-pair-info"><strong>${esc(pairedProd.title)}</strong><span>${fmtPrice(pairedProd.price)}</span></div>
+              </div>
+            </div>
+            <div class="pp-pair-foot">
+              <div class="price-block">
+                <span class="price-old">${fmtPrice(rawSum)}</span>
+                <span class="price-now">${Math.round(finalSum).toLocaleString("en-US")}<small> ريال للحزمة</small></span>
+              </div>
+              <button type="button" id="ppAddPairBundleBtn" class="btn btn-primary">أضف الحزمة كاملة للسلة</button>
+            </div>
+          </section>
+        `;
+      }
+
+      if (containingBundle) {
+        const bPrice = Number(containingBundle.price) || 0;
+        const bOld = Number(containingBundle.oldPrice) || 0;
+        const bSave = bOld > bPrice ? bOld - bPrice : 0;
+        return `
+          <section class="pp-smart-bundle-box" aria-label="متوفر ضمن باقة توفير">
+            <div class="pp-smart-bundle-head">
+              <h3>🎁 هذا المنتج متوفر ضمن «${esc(containingBundle.title)}»</h3>
+              ${bSave > 0 ? `<span class="badge badge-success">وفّر ${fmtPrice(bSave)}</span>` : ""}
+            </div>
+            <p style="font-size:0.85rem;color:var(--ink-secondary);margin-bottom:12px;">${esc(containingBundle.description || "احصل على عدة منتجات معاً بسعر أوفر بضغطة زر.")}</p>
+            <div class="pp-pair-foot">
+              <div class="price-block">
+                ${bOld > bPrice ? `<span class="price-old">${fmtPrice(bOld)}</span>` : ""}
+                <span class="price-now">${Math.round(bPrice).toLocaleString("en-US")}<small> ريال للباقة</small></span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" data-pp-goto="${esc(containingBundle.id)}">عرض الباقة</button>
+                <button type="button" id="ppAddContainingBundleBtn" data-bundle-id="${esc(containingBundle.id)}" class="btn btn-primary btn-sm">أضف الباقة كاملة للسلة</button>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+      return "";
+    })()}
+
     <!-- التقييمات والتعليقات الخاصة بالمنتج -->
     <section id="ppReviewsSection" class="pp-reviews-panel">
       <div class="pp-reviews-head">
@@ -1233,6 +1304,18 @@ export function openProductPage(p, { pushHistory = true, keepGalleryIdx = false 
 
   on("ppBuyNowBtn", "click", () => buyProductNow(p));
   on("ppAddCartBtn", "click", () => addToCart(p));
+  on("ppAddPairBundleBtn", "click", () => {
+    const pairedProd = p.pairedProductId ? state.products.find((x) => x.id === p.pairedProductId && !x.hidden) : null;
+    if (!pairedProd) return;
+    addToCart(p);
+    addToCart(pairedProd);
+    showToast(`تمت إضافة حزمة التوفير مع خصم ${Number(p.pairedDiscountPct) || 0}% تلقائي`, "success");
+  });
+  on("ppAddContainingBundleBtn", "click", (e) => {
+    const bid = e.currentTarget?.getAttribute("data-bundle-id");
+    const b = state.products.find((x) => x.id === bid);
+    if (b) addToCart(b);
+  });
   on("ppAddReviewBtn", "click", () => openReviewModalForProduct(p.id));
   on("ppClearRecentBtn", "click", () => {
     saveJson(RECENTLY_VIEWED_KEY, [p.id]);
@@ -1387,8 +1470,28 @@ export function renderWishlistModal() {
 function getCartTotals() {
   const qty = state.cart.reduce((s, i) => s + (Number(i.qty) || 0), 0);
   const subtotal = state.cart.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
-  let discount = 0;
+
+  // خصم حزم التوفير الذكية التلقائي عند وجود منتجين مرتبطين معاً في السلة
+  let bundleDiscount = 0;
+  const usedPairs = new Set();
+  const cartMap = new Map(state.cart.map((i) => [i.id, i]));
+  state.cart.forEach((item) => {
+    const prod = state.products.find((p) => p.id === item.id);
+    if (!prod?.pairedProductId || !(Number(prod.pairedDiscountPct) > 0)) return;
+    const partnerItem = cartMap.get(prod.pairedProductId);
+    if (!partnerItem) return;
+    const pairKey = [item.id, partnerItem.id].sort().join("::");
+    if (usedPairs.has(pairKey)) return;
+    usedPairs.add(pairKey);
+    const pct = Math.min(80, Math.max(0, Number(prod.pairedDiscountPct) || 0));
+    const pairCount = Math.min(Number(item.qty) || 1, Number(partnerItem.qty) || 1);
+    const pairBase = ((Number(item.price) || 0) + (Number(partnerItem.price) || 0)) * pairCount;
+    bundleDiscount += Math.round((pairBase * pct) / 100);
+  });
+
+  let couponDiscount = 0;
   let coupon = state.activeCoupon;
+  const afterBundle = Math.max(0, subtotal - bundleDiscount);
 
   if (coupon) {
     const liveList = Array.isArray(state.settings.coupons) ? state.settings.coupons : [];
@@ -1401,14 +1504,15 @@ function getCartTotals() {
       state.activeCoupon = found;
       const val = Number(found.value) || 0;
       if (found.type === "fixed") {
-        discount = Math.min(subtotal, Math.max(0, val));
+        couponDiscount = Math.min(afterBundle, Math.max(0, val));
       } else {
-        discount = Math.min(subtotal, Math.round((subtotal * Math.min(100, Math.max(0, val))) / 100));
+        couponDiscount = Math.min(afterBundle, Math.round((afterBundle * Math.min(100, Math.max(0, val))) / 100));
       }
     }
   }
+  const discount = Math.min(subtotal, bundleDiscount + couponDiscount);
   const total = Math.max(0, subtotal - discount);
-  return { qty, subtotal, discount, total, coupon };
+  return { qty, subtotal, bundleDiscount, couponDiscount, discount, total, coupon };
 }
 
 function applyCouponCode(rawCode) {
@@ -1761,6 +1865,217 @@ export function openReceiptModal(order) {
   openModal("receiptModal");
 }
 
+function encodeGiftPayload(obj) {
+  try {
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let bin = "";
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+function decodeGiftPayload(str) {
+  try {
+    let b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+function buildGiftShareUrl(order) {
+  const payload = {
+    to: order.giftTo || "صديقي العزيز",
+    from: order.customerName || (order.userEmail || "").split("@")[0] || "صديقك",
+    prod: order.productName || "هدية رقمية",
+    msg: order.giftMessage || "",
+    st: order.status || "قيد المراجعة",
+    del: order.status === "مكتمل" ? (order.deliveryLink || "") : ""
+  };
+  const token = encodeGiftPayload(payload);
+  return `${window.location.origin}${window.location.pathname}?gift=${encodeURIComponent(token)}`;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+export function openGiftCardModal(order) {
+  if (!order) return;
+  const giftUrl = buildGiftShareUrl(order);
+  const recipient = order.giftTo || "صديقي العزيز";
+  const sender = order.customerName || (order.userEmail || "").split("@")[0] || "صديقك";
+  const storeName = state.settings.storeName || DEFAULT_SETTINGS.storeName;
+
+  const waMsg = `🎁 أهديتك «${order.productName || "منتج رقمي"}» من ${storeName}!\n${order.giftMessage ? `«${order.giftMessage}»\n` : ""}افتح هديتك من هنا:\n${giftUrl}`;
+  const waBtn = $("shareGiftWaBtn");
+  if (waBtn) waBtn.href = `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+
+  const copyBtn = $("copyGiftLinkBtn");
+  if (copyBtn) copyBtn.onclick = () => copyText(giftUrl, "تم نسخ رابط الهدية");
+
+  const dlBtn = $("downloadGiftCardBtn");
+  if (dlBtn) {
+    dlBtn.onclick = () => {
+      const c = $("giftCardCanvas");
+      if (!c) return;
+      try {
+        const a = document.createElement("a");
+        a.href = c.toDataURL("image/png");
+        a.download = `AMH-Gift-${String(recipient).replace(/\s+/g, "-")}.png`;
+        a.click();
+        showToast("تم تحميل بطاقة الهدية بنجاح", "success");
+      } catch {
+        showToast("تم تجهيز الرابط — يمكنك نسخه أو مشاركته مباشرة عبر واتساب", "info");
+      }
+    };
+  }
+
+  openModal("giftCardModal");
+
+  const canvas = $("giftCardCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  const drawBaseCard = (qrImg = null) => {
+    const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
+    grad.addColorStop(0, "#ffd166");
+    grad.addColorStop(1, "#ff6b4a");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1350);
+
+    // البطاقة البيضاء الداخلية
+    ctx.fillStyle = "#fffdf9";
+    drawRoundedRect(ctx, 64, 72, 952, 1206, 44);
+    ctx.fill();
+    ctx.strokeStyle = "#2d1e5f";
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // ترويسة علوية
+    ctx.fillStyle = "#2d1e5f";
+    drawRoundedRect(ctx, 64, 72, 952, 230, 44);
+    ctx.fill();
+    ctx.fillRect(64, 240, 952, 62);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "700 34px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(storeName, 540, 152);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 54px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText("🎁 بطاقة إهداء رقمية", 540, 240);
+
+    // بيانات الهدية
+    ctx.fillStyle = "#64748b";
+    ctx.font = "600 30px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(`إهداء خاص إلى: ${String(recipient).slice(0, 28)}`, 540, 380);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "800 46px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(String(order.productName || "منتج رقمي").slice(0, 30), 540, 462);
+
+    if (order.giftMessage) {
+      ctx.fillStyle = "#fff7ed";
+      drawRoundedRect(ctx, 130, 505, 820, 118, 22);
+      ctx.fill();
+      ctx.strokeStyle = "#fdba74";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#334155";
+      ctx.font = "500 28px 'IBM Plex Sans Arabic', sans-serif";
+      ctx.fillText(`«${String(order.giftMessage).slice(0, 52)}»`, 540, 575);
+    }
+
+    // صندوق رمز QR
+    const qrY = order.giftMessage ? 665 : 570;
+    ctx.fillStyle = "#ffffff";
+    drawRoundedRect(ctx, 350, qrY, 380, 380, 28);
+    ctx.fill();
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    if (qrImg) {
+      ctx.drawImage(qrImg, 375, qrY + 25, 330, 330);
+    } else {
+      ctx.fillStyle = "#2d1e5f";
+      ctx.font = "700 28px 'IBM Plex Sans Arabic', sans-serif";
+      ctx.fillText("امسح الرمز أو افتح الرابط", 540, qrY + 195);
+    }
+
+    ctx.fillStyle = "#2d1e5f";
+    ctx.font = "700 30px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText("امسح رمز QR لاستلام هديتك فوراً", 540, qrY + 440);
+
+    ctx.fillStyle = "#64748b";
+    ctx.font = "500 26px 'IBM Plex Sans Arabic', sans-serif";
+    ctx.fillText(`من: ${String(sender).slice(0, 30)}`, 540, 1225);
+  };
+
+  drawBaseCard(null);
+  const qrImg = new Image();
+  qrImg.crossOrigin = "anonymous";
+  qrImg.onload = () => drawBaseCard(qrImg);
+  qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=340x340&margin=8&color=2d1e5f&data=${encodeURIComponent(giftUrl)}`;
+}
+
+function checkIncomingGiftLink() {
+  const token = new URLSearchParams(window.location.search).get("gift");
+  if (!token) return;
+  const data = decodeGiftPayload(token);
+  if (!data || !data.prod) return;
+
+  const body = $("giftRevealBody");
+  if (!body) return;
+  const rawDel = String(data.del || "").trim();
+  const isKey = rawDel.startsWith("KEY:");
+  const keyVal = isKey ? rawDel.slice(4).trim() : "";
+  const delUrl = !isKey ? safeUrl(rawDel, false) : "";
+
+  body.innerHTML = `
+    <div class="gift-reveal-hero">
+      <div style="font-size:2.2rem;">🎁</div>
+      <h4>أهلاً ${esc(data.to || "بك")}!</h4>
+      <p>أرسل لك ${esc(data.from || "صديقك")} هدية مميّزة من ${esc(state.settings.storeName || "متجر AMH")}</p>
+    </div>
+    <div style="margin-bottom:12px;">
+      <div style="font-size:0.78rem;color:var(--ink-muted);">المنتج المُهدى</div>
+      <strong style="font-size:1.05rem;color:var(--ink);">${esc(data.prod)}</strong>
+    </div>
+    ${data.msg ? `<div class="gift-reveal-msg">«${esc(data.msg)}»</div>` : ""}
+    ${isKey && keyVal ? `
+      <div class="license-box" style="margin-bottom:14px;">
+        <span>${esc(keyVal)}</span>
+        <button type="button" id="giftRevealCopyKeyBtn" class="btn btn-sm">نسخ الكود</button>
+      </div>
+    ` : delUrl ? `
+      <a href="${esc(delUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-lg" style="width:100%;margin-bottom:10px;">افتح واستلم هديتك الآن</a>
+    ` : `
+      <div style="padding:12px;border-radius:10px;background:var(--warning-soft);color:var(--warning);font-size:0.84rem;font-weight:600;margin-bottom:12px;">
+        هذه الهدية قيد التجهيز والاعتماد حالياً — فور اعتمادها ستتمكن من استلامها مباشرة.
+      </div>
+    `}
+    <button type="button" class="btn" style="width:100%;" data-close="giftRevealModal">تصفح متجر AMH</button>
+  `;
+
+  on("giftRevealCopyKeyBtn", "click", () => copyText(keyVal, "تم نسخ كود التفعيل"));
+  openModal("giftRevealModal");
+}
+
 export function renderMyOrders() {
   const el = $("myOrdersList");
   if (!el || !state.currentUser) return;
@@ -1811,6 +2126,7 @@ export function renderMyOrders() {
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${o.status === "مكتمل" && delUrl ? `<a href="${esc(delUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm">تحميل / فتح المنتج</a>` : ""}
+          ${(o.giftTo || o.giftEmail || o.giftMessage) ? `<button type="button" class="btn btn-sm btn-primary" data-gift-card="${esc(o.id)}">🎁 بطاقة الهدية + QR</button>` : ""}
           <button type="button" class="btn btn-sm" data-view-receipt="${esc(o.id)}">عرض الإيصال</button>
         </div>
       </div>
@@ -1827,6 +2143,12 @@ export function renderMyOrders() {
     btn.addEventListener("click", () => {
       const ord = mine.find((x) => x.id === btn.getAttribute("data-view-receipt"));
       if (ord) openReceiptModal(ord);
+    });
+  });
+  el.querySelectorAll("[data-gift-card]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ord = mine.find((x) => x.id === btn.getAttribute("data-gift-card"));
+      if (ord) openGiftCardModal(ord);
     });
   });
 }
@@ -2148,7 +2470,7 @@ function bindGlobalEvents() {
         settleConfirm(false);
         return;
       }
-      ["lightboxModal", "receiptModal", "productModal", "wishlistModal", "mobileMenuDrawer", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
+      ["lightboxModal", "receiptModal", "giftCardModal", "giftRevealModal", "productModal", "wishlistModal", "mobileMenuDrawer", "cartDrawer", "ordersModal", "reviewModal", "customReqModal", "authModal"].forEach(closeModal);
     }
   });
 
@@ -2687,6 +3009,7 @@ function init() {
   initPwa();
   try { bindGlobalEvents(); } catch (err) { console.error("bindGlobalEvents error:", err); }
   try { bindAuthAndFirestore(); } catch (err) { console.error("bindAuthAndFirestore error:", err); }
+  try { checkIncomingGiftLink(); } catch (err) { console.error("checkIncomingGiftLink error:", err); }
 }
 
 if (document.readyState === "loading") {
