@@ -6,7 +6,7 @@ import {
   deleteDoc,
   doc,
   setDoc
-} from "./firebase-config.js?v=30";
+} from "./firebase-config.js?v=31";
 import {
   state,
   DEFAULT_SETTINGS,
@@ -30,7 +30,7 @@ import {
   sendBrandedEmail,
   notifyTelegram,
   getProductSalesCount
-} from "./store.js?v=30";
+} from "./store.js?v=31";
 
 const MAX_DOC_BYTES = 750 * 1024;
 
@@ -1322,9 +1322,12 @@ function formatOrderAge(ts) {
 function renderOrdersSection(mount) {
   const q = adm.ordSearch.toLowerCase();
   const incompleteCount = state.orders.filter((o) => o.status !== "مكتمل" && o.status !== "ملغي").length;
+  const giftsCount = state.orders.filter((o) => Boolean(o.giftTo || o.giftEmail)).length;
   const filtered = state.orders.filter((o) => {
     if (adm.ordStatusFilter === "__incomplete__") {
       if (o.status === "مكتمل" || o.status === "ملغي") return false;
+    } else if (adm.ordStatusFilter === "__gifts__") {
+      if (!o.giftTo && !o.giftEmail) return false;
     } else if (adm.ordStatusFilter !== "الكل" && o.status !== adm.ordStatusFilter) {
       return false;
     }
@@ -1337,6 +1340,7 @@ function renderOrdersSection(mount) {
 
   const statTabs = [
     { key: "__incomplete__", label: `غير مكتملة (${incompleteCount})` },
+    { key: "__gifts__", label: `🎁 هدايا (${giftsCount})` },
     { key: "الكل", label: `الكل (${state.orders.length})` },
     { key: "قيد المراجعة", label: "قيد المراجعة" },
     { key: "مكتمل", label: "مكتمل" },
@@ -1384,7 +1388,8 @@ function renderOrdersSection(mount) {
                       return `<span class="order-age-pill ${isPending ? age.cls : ""}">${isPending ? `<span class="pulse-dot"></span>` : ""}⏱ ${age.text}</span>`;
                     })()}
                   </div>
-                  ${o.giftTo ? `<div style="margin-top:4px;"><span class="badge badge-accent">هدية إلى: ${esc(o.giftTo)}</span></div>` : ""}
+                  ${(o.giftTo || o.giftEmail) ? `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="badge badge-accent">🎁 هدية إلى: ${esc(o.giftTo || "مستلم")}</span>${o.giftEmail ? `<span style="font-size:0.76rem;color:var(--ink-muted);direction:ltr;">${esc(o.giftEmail)}</span>` : ""}</div>` : ""}
+                  ${o.giftMessage ? `<div style="margin-top:3px;font-size:0.79rem;color:var(--accent);">رسالة الإهداء: «${esc(o.giftMessage)}»</div>` : ""}
                   ${o.note ? `<div style="margin-top:4px;font-size:0.8rem;color:var(--ink-secondary);">ملاحظة العميل: ${esc(o.note)}</div>` : ""}
                 </div>
               </div>
@@ -1471,7 +1476,25 @@ function renderOrdersSection(mount) {
         receipt: o.receipt || "—",
         deliveryLink: linkVal
       });
-      showToast(mailRes.ok ? "تم اعتماد الطلب وإرسال إيميل التسليم للعميل" : "تم اعتماد الطلب وإتاحته في مكتبة العميل", "success");
+      let giftMailOk = false;
+      if (o.giftEmail) {
+        const gm = await sendBrandedEmail({
+          type: "gift",
+          to: o.giftEmail,
+          senderName: o.customerName || (o.userEmail || "").split("@")[0],
+          recipientName: o.giftTo || "عزيزنا",
+          productName: o.productName,
+          giftMessage: o.giftMessage || "",
+          deliveryLink: linkVal
+        });
+        giftMailOk = gm.ok;
+      }
+      showToast(
+        giftMailOk
+          ? "🎁 تم اعتماد الطلب وإرسال إيميل الهدية للمستلم والعميل"
+          : (mailRes.ok ? "تم اعتماد الطلب وإرسال إيميل التسليم للعميل" : "تم اعتماد الطلب وإتاحته في مكتبة العميل"),
+        "success"
+      );
     });
   });
 
@@ -1509,7 +1532,7 @@ function renderOrdersSection(mount) {
           ? `كود التفعيل: ${linkVal.slice(4)}`
           : (linkVal ? `رابط التسليم: ${linkVal}` : "متاح الآن في مكتبة «طلباتي» داخل المتجر.");
 
-        const [mailRes] = await Promise.all([
+        const jobs = [
           sendBrandedEmail({
             type: "delivery",
             to: o.userEmail,
@@ -1523,7 +1546,19 @@ function renderOrdersSection(mount) {
 المنتج: ${o.productName}
 الإيصال: ${o.receipt || "—"}
 ${delMsg}`)
-        ]);
+        ];
+        if (o.giftEmail) {
+          jobs.push(sendBrandedEmail({
+            type: "gift",
+            to: o.giftEmail,
+            senderName: o.customerName || (o.userEmail || "").split("@")[0],
+            recipientName: o.giftTo || "عزيزنا",
+            productName: o.productName,
+            giftMessage: o.giftMessage || "",
+            deliveryLink: linkVal
+          }));
+        }
+        const [mailRes] = await Promise.all(jobs);
 
         const customerMsg = `أهلاً بك من ${state.settings.storeName}!\nتم اعتماد طلبك: ${o.productName}\nرقم الإيصال: ${o.receipt || "—"}\n${delMsg}`;
         try { await navigator.clipboard?.writeText(customerMsg); } catch {}

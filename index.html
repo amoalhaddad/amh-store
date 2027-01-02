@@ -35,7 +35,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="متجر AMH" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="stylesheet" href="styles.css?v=31" />
 </head>
 <body>
 
@@ -156,6 +156,17 @@
             <span id="trustSupportHandle">عبر تيليجرام @A_mh2</span>
           </div>
         </div>
+      </section>
+
+      <!-- باقات التوفير الذكية (تظهر تلقائياً عند وجود باقات) -->
+      <section id="bundlesShowcaseSection" class="section-block hidden" aria-label="باقات التوفير الذكية">
+        <div class="section-head">
+          <div>
+            <h2>🎁 باقات التوفير الذكية</h2>
+            <p>احصل على عدة منتجات معاً بسعر أوفر وبضغطة زر واحدة</p>
+          </div>
+        </div>
+        <div id="bundlesShowcaseGrid" class="bundles-showcase-grid"></div>
       </section>
 
       <!-- كتالوج المنتجات -->
@@ -617,7 +628,11 @@
           <span class="switch-text"><strong>إرسال كهدية</strong><small>أضف اسم المستلم أو حسابه</small></span>
           <span class="switch"><input type="checkbox" id="giftModeToggle" /><span class="switch-track"></span></span>
         </label>
-        <input type="text" id="giftRecipientInput" class="input hidden" placeholder="اسم المستلم أو @username" />
+        <div id="cartGiftFields" class="gift-fields-stack hidden">
+          <input type="text" id="giftRecipientInput" class="input" style="min-height:36px;font-size:0.82rem;" placeholder="اسم المستلم أو @username" />
+          <input type="email" id="giftRecipientEmailInput" class="input" style="min-height:36px;font-size:0.82rem;direction:ltr;text-align:right;" placeholder="بريد المستلم الإلكتروني (اختياري لإرسال الهدية)" />
+          <input type="text" id="giftMessageInput" class="input" style="min-height:36px;font-size:0.82rem;" placeholder="رسالة إهداء قصيرة (مثال: بالتوفيق في اختباراتك!)" />
+        </div>
         <div class="coupon-box">
           <div class="coupon-input-row">
             <input type="text" id="cartCouponInput" class="input" placeholder="كود الخصم (اختياري)" style="min-height:36px;font-size:0.82rem;text-transform:uppercase;direction:ltr;text-align:right;" />
@@ -710,8 +725,18 @@
               <input type="text" id="ordReceipt" class="input" required placeholder="مثال: PL-482910" />
             </div>
             <div class="field">
-              <label for="ordGiftTo">اسم المستلم (اختياري)</label>
-              <input type="text" id="ordGiftTo" class="input" placeholder="إذا كان الطلب هدية" />
+              <label for="ordGiftTo">اسم المستلم (إذا كان هدية)</label>
+              <input type="text" id="ordGiftTo" class="input" placeholder="اختياري — اسم الشخص المُهدى له" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="ordGiftEmail">بريد المستلم (لإرسال الهدية تلقائياً)</label>
+              <input type="email" id="ordGiftEmail" class="input" placeholder="friend@example.com" style="direction:ltr;text-align:left;" />
+            </div>
+            <div class="field">
+              <label for="ordGiftMsg">رسالة الإهداء الشخصية</label>
+              <input type="text" id="ordGiftMsg" class="input" placeholder="اختياري — عبارة تظهر في إيميل الهدية" />
             </div>
           </div>
           <div class="field">
@@ -838,6 +863,6 @@
   <!-- الإشعارات -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="./store.js?v=30"></script>
+  <script type="module" src="./store.js?v=31"></script>
 </body>
 </html>

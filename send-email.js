@@ -95,6 +95,60 @@ function buildDeliveryHtml({ storeName, customerName, productName, receipt, deli
 </html>`;
 }
 
+function buildGiftHtml({ storeName, senderName, recipientName, productName, giftMessage, deliveryLink }) {
+  const safeStore = escHtml(storeName || "متجر AMH");
+  const safeSender = escHtml(senderName || "صديقك");
+  const safeRecip = escHtml(recipientName || "عزيزنا");
+  const safeProd = escHtml(productName || "هدية رقمية");
+  const safeMsg = escHtml(giftMessage || "");
+  const rawDel = String(deliveryLink || "").trim();
+  const isKey = rawDel.startsWith("KEY:");
+  const keyVal = isKey ? escHtml(rawDel.slice(4).trim()) : "";
+  const urlVal = !isKey && /^https?:\/\//i.test(rawDel) ? rawDel : "";
+
+  const deliveryBlock = isKey
+    ? `<div style="background:#ecfdf5;border:1px dashed #059669;border-radius:12px;padding:16px;text-align:center;margin:18px 0;">
+         <div style="font-size:12px;color:#065f46;margin-bottom:6px;">كود التفعيل الخاص بهديتك</div>
+         <div style="font-size:22px;font-weight:800;color:#059669;font-family:monospace;direction:ltr;">${keyVal}</div>
+       </div>`
+    : urlVal
+      ? `<div style="text-align:center;margin:22px 0;">
+           <a href="${escHtml(urlVal)}" style="display:inline-block;background:#ff6b4a;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 28px;border-radius:12px;">🎁 افتح واستلم هديتك الآن</a>
+         </div>`
+      : `<p style="font-size:14px;color:#059669;font-weight:700;">هديتك جاهزة للاستخدام الآن!</p>`;
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#fff7ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,sans-serif;color:#0f172a;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #fed7aa;border-radius:18px;overflow:hidden;">
+    <tr>
+      <td style="background:linear-gradient(135deg,#ffd166,#ff6b4a);padding:26px 24px;text-align:center;">
+        <div style="font-size:34px;margin-bottom:6px;">🎁</div>
+        <div style="color:#2d1e5f;font-size:20px;font-weight:800;">لديك هدية رقمية من ${safeSender}!</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px 26px;text-align:right;line-height:1.75;">
+        <p style="margin:0 0 10px;font-size:15px;font-weight:700;">أهلاً ${safeRecip}،</p>
+        <p style="margin:0 0 16px;font-size:14px;color:#475569;">أرسل لك <strong>${safeSender}</strong> هدية مميّزة من <strong>${safeStore}</strong>:</p>
+        <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:14px;font-size:14px;margin-bottom:14px;">
+          <div><strong>المنتج المُهدى:</strong> ${safeProd}</div>
+          ${safeMsg ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;color:#334155;"><strong>رسالة الإهداء:</strong> «${safeMsg}»</div>` : ""}
+        </div>
+        ${deliveryBlock}
+      </td>
+    </tr>
+    <tr>
+      <td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:14px 24px;text-align:center;font-size:12px;color:#64748b;">
+        ${safeStore} • منتجات رقمية فورية
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -106,7 +160,7 @@ module.exports = async function handler(req, res) {
   }
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
-  const { type, to, name, customerName, code, storeName, productName, receipt, deliveryLink } = body;
+  const { type, to, name, customerName, senderName, recipientName, giftMessage, code, storeName, productName, receipt, deliveryLink } = body;
 
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     return res.status(400).json({ error: "Invalid recipient email" });
@@ -123,6 +177,9 @@ module.exports = async function handler(req, res) {
   } else if (type === "delivery") {
     subject = `تم تسليم طلبك: ${productName || "منتج رقمي"} — ${storeName || "متجر AMH"}`;
     html = buildDeliveryHtml({ storeName, customerName, productName, receipt, deliveryLink });
+  } else if (type === "gift") {
+    subject = `🎁 لديك هدية رقمية من ${senderName || "صديقك"} — ${storeName || "متجر AMH"}`;
+    html = buildGiftHtml({ storeName, senderName, recipientName, productName, giftMessage, deliveryLink });
   } else {
     return res.status(400).json({ error: "Unknown email type" });
   }

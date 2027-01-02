@@ -22,7 +22,7 @@ import {
   sendPasswordResetEmail,
   reload,
   ADMIN_EMAIL
-} from "./firebase-config.js?v=30";
+} from "./firebase-config.js?v=31";
 
 /* =====================================================================
    الإعدادات الافتراضية والحالة المركزية
@@ -399,7 +399,7 @@ export function emitAdminUpdate(event = "all") {
 async function ensureAdminLoaded() {
   if (adminModule) return adminModule;
   if (!adminInitPromise) {
-    adminInitPromise = import("./admin.js?v=30")
+    adminInitPromise = import("./admin.js?v=31")
       .then((mod) => {
         adminModule = mod;
         mod.initAdmin();
@@ -450,16 +450,11 @@ export function renderSettingsToStore() {
 
   document.title = `${name} | ${sub}`;
 
-  // تطبيق شعار المتجر على كل الأماكن والأيقونة
-  const logoSrc = safeUrl(s.storeLogo, true);
+  // تطبيق شعار المتجر على كل الأماكن والأيقونة (يعتمد logo.png كشعار افتراضي معتمد)
+  const logoSrc = safeUrl(s.storeLogo, true) || "logo.png?v=31";
   document.querySelectorAll(".brand-mark").forEach((el) => {
-    if (logoSrc) {
-      el.classList.add("has-logo");
-      el.innerHTML = `<img src="${esc(logoSrc)}" alt="${esc(name)}" />`;
-    } else {
-      el.classList.remove("has-logo");
-      el.textContent = "AMH";
-    }
+    el.classList.add("has-logo");
+    el.innerHTML = `<img src="${esc(logoSrc)}" alt="${esc(name)}" />`;
   });
   const fav = $("siteFavicon");
   if (fav) fav.href = logoSrc || "logo.png";
@@ -598,7 +593,64 @@ function getVisibleSortedProducts() {
   return list;
 }
 
+function renderBundlesShowcase() {
+  const sec = $("bundlesShowcaseSection");
+  const grid = $("bundlesShowcaseGrid");
+  if (!sec || !grid) return;
+  const bundles = state.products.filter((p) => !p.hidden && p.isBundle);
+  if (!bundles.length) {
+    sec.classList.add("hidden");
+    return;
+  }
+  sec.classList.remove("hidden");
+  grid.innerHTML = bundles.map((b) => {
+    const price = Number(b.price) || 0;
+    const oldPrice = Number(b.oldPrice) || 0;
+    const save = oldPrice > price ? oldPrice - price : 0;
+    const items = Array.isArray(b.bundleItemIds)
+      ? b.bundleItemIds.map((id) => state.products.find((x) => x.id === id)).filter(Boolean)
+      : [];
+    return `
+      <article class="bundle-showcase-card">
+        <div class="bundle-showcase-head">
+          <div>
+            <span class="badge badge-accent" style="margin-bottom:6px;">باقة توفير${items.length ? ` (${items.length} منتجات)` : ""}</span>
+            <h3 class="bundle-showcase-title" data-bundle-open="${esc(b.id)}">${esc(b.title)}</h3>
+          </div>
+          ${save > 0 ? `<span class="badge badge-success">وفّر ${fmtPrice(save)}</span>` : ""}
+        </div>
+        ${items.length ? `
+          <div class="bundle-showcase-items">
+            ${items.map((it) => `<div>✓ ${esc(it.title)}</div>`).join("")}
+          </div>
+        ` : `<p style="font-size:0.83rem;color:var(--ink-muted);">${esc(b.description || "")}</p>`}
+        <div class="bundle-showcase-foot">
+          <div class="price-block">
+            ${oldPrice > price ? `<span class="price-old">${fmtPrice(oldPrice)}</span>` : ""}
+            <span class="price-now">${Math.round(price).toLocaleString("en-US")}<small> ريال</small></span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-bundle-cart="${esc(b.id)}">أضف الباقة كاملة للسلة</button>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  grid.querySelectorAll("[data-bundle-open]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const p = state.products.find((x) => x.id === el.getAttribute("data-bundle-open"));
+      if (p) openProductPage(p, { pushHistory: true });
+    });
+  });
+  grid.querySelectorAll("[data-bundle-cart]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = state.products.find((x) => x.id === btn.getAttribute("data-bundle-cart"));
+      if (p) addToCart(p);
+    });
+  });
+}
+
 export function renderStore() {
+  renderBundlesShowcase();
   const visible = state.products.filter((p) => !p.hidden);
   const cats = ["الكل", ...new Set(visible.map((p) => p.category).filter(Boolean))];
   if (!cats.includes(state.activeCategory)) state.activeCategory = "الكل";
@@ -1485,6 +1537,52 @@ export function renderCart() {
   list.querySelectorAll("[data-qty-plus]").forEach((b) => {
     b.addEventListener("click", () => changeCartQty(b.getAttribute("data-qty-plus"), 1));
   });
+
+  // محرك التوصيات الذكي للسلة (Cart Cross-Sell)
+  const inCartIds = new Set(state.cart.map((i) => i.id));
+  const cartCats = new Set(
+    state.cart
+      .map((i) => state.products.find((p) => p.id === i.id)?.category)
+      .filter(Boolean)
+  );
+  const candidates = state.products
+    .filter((p) => !p.hidden && !inCartIds.has(p.id))
+    .sort((a, b) => {
+      const aMatch = (a.isBundle ? 2 : 0) + (cartCats.has(a.category) ? 1 : 0);
+      const bMatch = (b.isBundle ? 2 : 0) + (cartCats.has(b.category) ? 1 : 0);
+      return bMatch - aMatch;
+    })
+    .slice(0, 2);
+
+  if (candidates.length) {
+    const csWrap = document.createElement("div");
+    csWrap.className = "cart-cross-sell";
+    csWrap.innerHTML = `
+      <div class="cart-cross-sell-head">✨ عملاء آخرون أضافوا أيضاً:</div>
+      <div class="cart-cross-sell-list">
+        ${candidates.map((p) => {
+          const thumb = getProductGallery(p)[0] || "";
+          return `
+            <div class="cross-sell-row">
+              ${thumb ? `<img src="${esc(thumb)}" alt="" />` : `<div class="cross-sell-ph">AMH</div>`}
+              <div class="cross-sell-info">
+                <strong>${esc(p.title)}</strong>
+                <span>${fmtPrice(p.price)}</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" data-cs-add="${esc(p.id)}">+ أضف</button>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+    csWrap.querySelectorAll("[data-cs-add]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = state.products.find((x) => x.id === btn.getAttribute("data-cs-add"));
+        if (p) addToCart(p);
+      });
+    });
+    list.appendChild(csWrap);
+  }
 }
 
 function handleCheckoutCart() {
@@ -1499,6 +1597,8 @@ function handleCheckoutCart() {
 
   const giftOn = Boolean($("giftModeToggle")?.checked);
   const giftTo = giftOn ? ($("giftRecipientInput")?.value.trim() || "") : "";
+  const giftEmail = giftOn ? ($("giftRecipientEmailInput")?.value.trim() || "") : "";
+  const giftMessage = giftOn ? ($("giftMessageInput")?.value.trim() || "") : "";
   const { subtotal, discount, total, coupon } = getCartTotals();
 
   const box = $("cartPayLinks");
@@ -1530,6 +1630,8 @@ function handleCheckoutCart() {
       productName: state.cart.map((i) => (i.qty > 1 ? `${i.title} (×${i.qty})` : i.title)).join("، "),
       amount: total,
       giftTo,
+      giftEmail,
+      giftMessage,
       couponCode: coupon ? `${coupon.code} (-${fmtPrice(discount)})` : ""
     };
     closeModal("cartDrawer");
@@ -1608,6 +1710,8 @@ function populateOrderProductSelect() {
     $("ordCustomProdWrap")?.classList.remove("hidden");
     if ($("ordCustomProduct")) $("ordCustomProduct").value = prefillOrderData.productName;
     if ($("ordGiftTo") && prefillOrderData.giftTo) $("ordGiftTo").value = prefillOrderData.giftTo;
+    if ($("ordGiftEmail") && prefillOrderData.giftEmail) $("ordGiftEmail").value = prefillOrderData.giftEmail;
+    if ($("ordGiftMsg") && prefillOrderData.giftMessage) $("ordGiftMsg").value = prefillOrderData.giftMessage;
     if ($("ordNote") && prefillOrderData.couponCode && !$("ordNote").value.trim()) {
       $("ordNote").value = `كود الخصم: ${prefillOrderData.couponCode}`;
     }
@@ -2137,7 +2241,7 @@ function bindGlobalEvents() {
     }
   });
   on("giftModeToggle", "change", (e) => {
-    $("giftRecipientInput")?.classList.toggle("hidden", !e.target.checked);
+    $("cartGiftFields")?.classList.toggle("hidden", !e.target.checked);
   });
 
   // الطلبات
@@ -2205,6 +2309,8 @@ function bindGlobalEvents() {
         receipt,
         receiptImage: receiptImgDraft || "",
         giftTo: $("ordGiftTo")?.value.trim() || "",
+        giftEmail: $("ordGiftEmail")?.value.trim() || "",
+        giftMessage: $("ordGiftMsg")?.value.trim() || "",
         note: $("ordNote")?.value.trim() || "",
         status: "قيد المراجعة",
         createdAt: Date.now()
